@@ -1,0 +1,105 @@
+export type StudentStatus = 'ACTIVE' | 'SUSPENDED' | 'GRADUATED';
+export type CardStatus = 'PENDING' | 'ACTIVE' | 'BLOCKED' | 'REVOKED';
+export type TransactionType = 'TOP_UP' | 'PAYMENT';
+
+export type AdminSection =
+  | 'overview'
+  | 'students'
+  | 'cards'
+  | 'wallets'
+  | 'transactions'
+  | 'security'
+  | 'accounts';
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  role: 'ADMIN' | 'CANTEEN_STAFF' | 'STUDENT';
+  studentId: string | null;
+}
+
+export interface AdminAccount {
+  id: number;
+  username: string;
+  role: 'ADMIN' | 'CANTEEN_STAFF';
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  fullName: string;
+  status: string;
+  role: string;
+  permissions: string[];
+}
+
+export interface Student {
+  id: string;
+  userId: string;
+  studentCode: string;
+  fullName: string;
+  email: string;
+  faculty: string;
+  major: string;
+  className: string;
+  academicYear: string;
+  status: StudentStatus;
+  createdAt: string;
+}
+
+export interface Wallet {
+  id: string;
+  studentId: string;
+  currency: 'VND';
+  status: string;
+  balance: string;
+}
+
+export interface Card {
+  id: string;
+  studentId: string | null;
+  cardNumber: string;
+  cardSerial: string;
+  cardType: string;
+  status: CardStatus;
+  issuedAt: string;
+  activatedAt: string | null;
+  isCurrent: boolean;
+  appletAid?: string;
+}
+
+export interface Transaction {
+  id: string;
+  studentId: string;
+  cardId: string | null;
+  walletId: string;
+  type: TransactionType;
+  amount: string;
+  currency: 'VND';
+  direction: 'CREDIT' | 'DEBIT';
+  status: 'COMPLETED';
+  description: string;
+  createdAt: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  actorUserId: string;
+  studentId: string;
+  cardId: string;
+  action: string;
+  createdAt: string;
+  description: string;
+}
+
+export interface AdminDashboardData {
+  syncedAt: string;
+  users: AdminUser[];
+  students: Student[];
+  wallets: Wallet[];
+  cards: Card[];
+  transactions: Transaction[];
+  auditEvents: AuditEvent[];
+}
