@@ -1113,6 +1113,151 @@
   background: #f8f9fc;
 }
 
+.photo-upload-card {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid var(--sb-border);
+  border-radius: 10px;
+  background: #f8f9fc;
+  margin-bottom: 4px;
+}
+
+.photo-preview-box {
+  width: 76px;
+  height: 100px;
+  border-radius: 8px;
+  border: 1.5px dashed #c5cde0;
+  background: #ffffff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.photo-preview-box:hover {
+  border-color: var(--sb-primary);
+  background: #f2f5ff;
+}
+
+.photo-preview-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-preview-empty {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sb-muted);
+  text-align: center;
+  line-height: 1.35;
+  padding: 6px;
+}
+
+.photo-upload-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.photo-upload-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sb-text-dark);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.photo-upload-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef3ff;
+  color: var(--sb-primary);
+}
+
+.photo-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.photo-file-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #c6d6fa;
+  background: #ffffff;
+  color: var(--sb-primary);
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.photo-file-btn:hover {
+  background: #eef3ff;
+  border-color: var(--sb-primary);
+}
+
+.photo-file-btn.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.photo-remove-btn {
+  border: 1px solid #f6c6c1;
+  background: #fff5f5;
+  color: var(--sb-danger);
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  transition: background 0.15s ease;
+}
+
+.photo-remove-btn:hover:not(:disabled) {
+  background: #fde8e8;
+}
+
+.photo-upload-hint {
+  font-size: 12px;
+  color: var(--sb-muted);
+  line-height: 1.4;
+}
+
+.photo-upload-hint.compressed {
+  color: #13855c;
+  font-weight: 600;
+}
+
+.sr-only-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .student-form .checkbox-row {
   display: flex;
   align-items: center;

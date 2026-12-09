@@ -54,10 +54,16 @@ export interface Student {
   studentCode: string;
   fullName: string;
   email: string;
+  phone: string;
+  hometown: string;
+  permanentAddress: string;
+  fatherName: string;
+  motherName: string;
   faculty: string;
   major: string;
   className: string;
   academicYear: string;
+  photoBase64: string | null;
   status: StudentStatus;
   createdAt: string;
 }

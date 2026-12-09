@@ -1,25 +1,40 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Card, Student } from '../types/admin';
 import {
   BackendApiError,
-  DEFAULT_APPLET_AID,
   createStudentApi,
   issueCardApi,
   notifyApiError,
   notifyApiSuccess,
   updateStudentApi,
-  validateJavaCardAid,
 } from '../services/api';
+import { compressStudentPhotoToJpeg, MAX_CARD_PHOTO_BYTES } from '../utils/image-compress';
 
 type Fields = Pick<
   Student,
-  'studentCode' | 'fullName' | 'email' | 'faculty' | 'major' | 'className' | 'academicYear'
+  | 'studentCode'
+  | 'fullName'
+  | 'email'
+  | 'phone'
+  | 'hometown'
+  | 'permanentAddress'
+  | 'fatherName'
+  | 'motherName'
+  | 'faculty'
+  | 'major'
+  | 'className'
+  | 'academicYear'
 >;
 
 const initial: Fields = {
   studentCode: '',
   fullName: '',
   email: '',
+  phone: '',
+  hometown: '',
+  permanentAddress: '',
+  fatherName: '',
+  motherName: '',
   faculty: '',
   major: '',
   className: '',
@@ -30,15 +45,30 @@ const labels: Record<keyof Fields, string> = {
   studentCode: 'Mã sinh viên',
   fullName: 'Họ và tên',
   email: 'Email',
+  phone: 'Số điện thoại',
+  hometown: 'Quê quán',
+  permanentAddress: 'Nơi thường trú',
+  fatherName: 'Họ tên bố',
+  motherName: 'Họ tên mẹ',
   faculty: 'Khoa',
   major: 'Ngành',
   className: 'Lớp',
   academicYear: 'Niên khóa',
 };
 
+const maxLengths: Partial<Record<keyof Fields, number>> = {
+  phone: 20,
+  hometown: 200,
+  permanentAddress: 255,
+};
+
+function estimateBase64Bytes(base64: string): number {
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+}
+
 export function StudentForm({
   student,
-  currentCard,
   onClose,
   onSaved,
 }: {
@@ -50,42 +80,52 @@ export function StudentForm({
   const [fields, setFields] = useState<Fields>(() =>
     student
       ? (Object.fromEntries(
-          Object.keys(initial).map((key) => [key, student[key as keyof Fields]]),
-        ) as Fields)
+        Object.keys(initial).map((key) => [key, student[key as keyof Fields] ?? '']),
+      ) as Fields)
       : initial,
   );
-  const [issueImmediately, setIssueImmediately] = useState(false);
-  const [appletAid, setAppletAid] = useState<string>(
-    currentCard?.appletAid ?? DEFAULT_APPLET_AID,
+  const [photoBase64, setPhotoBase64] = useState<string | null>(student?.photoBase64 ?? null);
+  const [photoBytes, setPhotoBytes] = useState<number>(() =>
+    student?.photoBase64 ? estimateBase64Bytes(student.photoBase64) : 0,
   );
-  const [pin, setPin] = useState<string>('1234');
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [issueImmediately, setIssueImmediately] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const aidCheck = validateJavaCardAid(appletAid);
   const shouldIssueCard = !student && issueImmediately;
+
+  async function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setPhotoBusy(true);
+    setError('');
+    try {
+      const compressed = await compressStudentPhotoToJpeg(file);
+      setPhotoBase64(compressed.base64);
+      setPhotoBytes(compressed.byteLength);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xử lý ảnh thẻ.');
+    } finally {
+      setPhotoBusy(false);
+      event.target.value = '';
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
-
-    if (shouldIssueCard) {
-      if (!aidCheck.valid) {
-        setError(aidCheck.error ?? 'Applet AID không hợp lệ.');
-        return;
-      }
-      if (pin.length < 4 || pin.length > 8) {
-        setError('Mã PIN thẻ phải dài từ 4 đến 8 ký tự.');
-        return;
-      }
-    }
+    if (saving || photoBusy) return;
 
     setSaving(true);
     setError('');
     try {
+      const payload = {
+        ...fields,
+        photoBase64,
+      };
       const saved = student
-        ? await updateStudentApi(student.studentCode, fields)
-        : await createStudentApi(fields);
+        ? await updateStudentApi(student.studentCode, payload)
+        : await createStudentApi(payload);
 
       if (!shouldIssueCard) {
         const msg = student
@@ -99,10 +139,8 @@ export function StudentForm({
       try {
         const issued = await issueCardApi({
           studentId: saved.studentId,
-          initialPin: pin,
-          appletAid: aidCheck.normalized,
         });
-        const msg = `Đã tạo sinh viên ${saved.studentId} và phát hành thẻ ${issued.cardNumber ?? issued.cardId.slice(0, 8).toUpperCase()}.`;
+        const msg = `Đã tạo sinh viên ${saved.studentId} và phát hành thẻ ${issued.cardNumber ?? issued.cardId.slice(0, 8).toUpperCase()} (AID ${issued.appletAid}, PIN mặc định 123456).`;
         notifyApiSuccess(msg);
         onSaved(msg);
       } catch (issueErr) {
@@ -139,26 +177,81 @@ export function StudentForm({
         </button>
         <span className="eyebrow">QUẢN LÝ SINH VIÊN</span>
         <h2>{student ? 'Sửa thông tin sinh viên' : 'Thêm sinh viên'}</h2>
-        <p className="form-note">
-          Hồ sơ sinh viên được mã hóa AES-256-GCM và lưu vào MySQL qua Backend API.
-        </p>
+        {/* <p className="form-note">
+          Hồ sơ sinh viên được mã hóa AES-256-GCM; ảnh thẻ tự động nén JPEG ≤ 15 KB để ghi trực tiếp
+          xuống Java Card khi phát hành thẻ.
+        </p> */}
         <form onSubmit={submit} className="student-form">
+          <div className="photo-upload-card">
+            <label
+              className="photo-preview-box"
+              title="Nhấn để chọn ảnh thẻ sinh viên"
+            >
+              <input
+                type="file"
+                className="sr-only-input"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={photoBusy || saving}
+                onChange={handlePhotoChange}
+              />
+              {photoBase64 ? (
+                <img
+                  src={`data:image/jpeg;base64,${photoBase64}`}
+                  alt="Ảnh thẻ sinh viên"
+                />
+              ) : (
+                <span className="photo-preview-empty">Chưa có ảnh</span>
+              )}
+            </label>
+            <div className="photo-upload-info">
+              <div className="photo-upload-title">
+                <span>Ảnh thẻ sinh viên</span>
+                {/* <span className="photo-upload-badge">JPEG ≤ 15 KB</span> */}
+              </div>
+              <div className="photo-upload-actions">
+                <label className={`photo-file-btn ${photoBusy || saving ? 'disabled' : ''}`}>
+                  <input
+                    type="file"
+                    className="sr-only-input"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={photoBusy || saving}
+                    onChange={handlePhotoChange}
+                  />
+                  {photoBusy ? 'Đang xử lý…' : photoBase64 ? 'Đổi ảnh' : 'Chọn ảnh từ máy'}
+                </label>
+                {photoBase64 && (
+                  <button
+                    type="button"
+                    className="photo-remove-btn"
+                    disabled={photoBusy || saving}
+                    onClick={() => {
+                      setPhotoBase64(null);
+                      setPhotoBytes(0);
+                    }}
+                  >
+                    Xóa ảnh
+                  </button>
+                )}
+              </div>
+              <small className={`photo-upload-hint ${photoBase64 && !photoBusy ? 'compressed' : ''}`}>
+                {photoBusy
+                  ? 'Đang tự động nén ảnh…'
+                  : photoBase64
+                    ? `Đã nén thành công: ${(photoBytes / 1024).toFixed(1)} KB / ${(MAX_CARD_PHOTO_BYTES / 1024).toFixed(0)} KB`
+                    : ''}
+              </small>
+            </div>
+          </div>
+
           {(Object.keys(initial) as (keyof Fields)[]).map((key) => (
             <label key={key}>
               {labels[key]}
               <input
-                type={key === 'email' ? 'email' : 'text'}
+                type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'}
                 required={key === 'studentCode' || key === 'fullName'}
-                maxLength={100}
+                maxLength={maxLengths[key] ?? 100}
                 value={fields[key]}
                 readOnly={!!student && key === 'studentCode'}
-                placeholder={
-                  key === 'studentCode'
-                    ? 'SV002'
-                    : key === 'email'
-                      ? 'nguyenvana@university.edu.vn'
-                      : undefined
-                }
                 onChange={(event) =>
                   setFields((previous) => ({ ...previous, [key]: event.target.value }))
                 }
@@ -174,37 +267,9 @@ export function StudentForm({
                 onChange={(event) => setIssueImmediately(event.target.checked)}
               />
               <span>
-                Phát hành thẻ Java Card ngay qua Backend (tự động cài Applet &amp; sinh khóa ECDSA)
+                Phát hành thẻ
               </span>
             </label>
-          )}
-
-          {shouldIssueCard && (
-            <>
-              <label>
-                Applet AID
-                <input
-                  required
-                  maxLength={32}
-                  value={appletAid}
-                  onChange={(event) => setAppletAid(event.target.value)}
-                  placeholder="A00000000101"
-                />
-                {!aidCheck.valid && <small style={{ color: '#dc2626' }}>{aidCheck.error}</small>}
-              </label>
-              <label>
-                Mã PIN khởi tạo thẻ (4–8 ký tự, mặc định 1234)
-                <input
-                  type="password"
-                  required
-                  minLength={4}
-                  maxLength={8}
-                  value={pin}
-                  onChange={(event) => setPin(event.target.value)}
-                  placeholder="1234"
-                />
-              </label>
-            </>
           )}
 
           {error && (
@@ -219,7 +284,7 @@ export function StudentForm({
             <button
               type="submit"
               className="primary-button"
-              disabled={saving || (shouldIssueCard && !aidCheck.valid)}
+              disabled={saving || photoBusy}
             >
               {saving
                 ? 'Đang lưu…'

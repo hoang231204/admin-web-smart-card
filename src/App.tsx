@@ -455,8 +455,8 @@ export default function App() {
           onChange={() => toggleAllSelection(rowKeys)}
         />,
         'Số thẻ',
+        'Mã sinh viên',
         'Sinh viên',
-        'Loại',
         'Trạng thái',
         'Ngày cấp',
         'Thao tác',
@@ -473,8 +473,8 @@ export default function App() {
             onChange={() => toggleRowSelection(item.id)}
           />,
           item.cardNumber,
-          owner ? `${owner.fullName} (${owner.studentCode})` : 'Chưa gán sinh viên',
-          item.cardType,
+          owner?.studentCode ?? item.studentId ?? '—',
+          owner ? owner.fullName : 'Chưa gán sinh viên',
           <Badge key="s" value={item.status} />,
           formatDate(item.issuedAt),
           <RowActions

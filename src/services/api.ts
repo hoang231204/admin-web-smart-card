@@ -563,10 +563,16 @@ export interface BackendStudent {
   username?: string;
   fullName: string;
   email: string;
+  phone?: string;
+  hometown?: string;
+  permanentAddress?: string;
+  fatherName?: string;
+  motherName?: string;
   faculty: string;
   major: string;
   className: string;
   academicYear: string;
+  photoBase64?: string | null;
   status: 'ACTIVE' | 'SUSPENDED' | 'GRADUATED';
   createdAt: string;
   updatedAt?: string;
@@ -630,10 +636,16 @@ export async function createStudentApi(payload: {
   studentCode: string;
   fullName: string;
   email: string;
+  phone?: string;
+  hometown?: string;
+  permanentAddress?: string;
+  fatherName?: string;
+  motherName?: string;
   faculty: string;
   major: string;
   className: string;
   academicYear: string;
+  photoBase64?: string | null;
 }): Promise<BackendStudent> {
   return requestBackend<BackendStudent>('/api/v1/admin/students', {
     method: 'POST',
@@ -649,10 +661,16 @@ export async function updateStudentApi(
   payload: {
     fullName: string;
     email: string;
+    phone?: string;
+    hometown?: string;
+    permanentAddress?: string;
+    fatherName?: string;
+    motherName?: string;
     faculty: string;
     major: string;
     className: string;
     academicYear: string;
+    photoBase64?: string | null;
   },
 ): Promise<BackendStudent> {
   return requestBackend<BackendStudent>(`/api/v1/admin/students/${encodeURIComponent(studentId)}`, {
@@ -663,13 +681,29 @@ export async function updateStudentApi(
 
 export async function issueCardApi(payload: {
   studentId: string;
-  initialPin: string;
+  initialPin?: string;
   appletAid?: string;
-}): Promise<BackendCard> {
-  return requestBackend<BackendCard>('/api/v1/admin/cards/issue', {
-    method: 'POST',
-    body: payload,
-  });
+}): Promise<BackendCard & { profileSynced?: boolean; photoBytes?: number }> {
+  return requestBackend<BackendCard & { profileSynced?: boolean; photoBytes?: number }>(
+    '/api/v1/admin/cards/issue',
+    {
+      method: 'POST',
+      body: payload,
+    },
+  );
+}
+
+export async function retryProvisionCardApi(
+  cardId: string,
+  payload?: { initialPin?: string },
+): Promise<BackendCard & { profileSynced?: boolean; photoBytes?: number }> {
+  return requestBackend<BackendCard & { profileSynced?: boolean; photoBytes?: number }>(
+    `/api/v1/admin/cards/${encodeURIComponent(cardId)}/retry-provision`,
+    {
+      method: 'POST',
+      body: payload ?? {},
+    },
+  );
 }
 
 export async function updateCardStatusApi(
@@ -805,10 +839,16 @@ export async function loadAdminDashboardData(signal?: AbortSignal): Promise<Admi
     studentCode: s.studentId,
     fullName: s.fullName,
     email: s.email || `${s.studentId.toLowerCase()}@university.edu.vn`,
+    phone: s.phone ?? '',
+    hometown: s.hometown ?? '',
+    permanentAddress: s.permanentAddress ?? '',
+    fatherName: s.fatherName ?? '',
+    motherName: s.motherName ?? '',
     faculty: s.faculty || 'Chưa cập nhật',
     major: s.major || 'Chưa cập nhật',
     className: s.className || 'Chưa cập nhật',
     academicYear: s.academicYear || '—',
+    photoBase64: s.photoBase64 ?? null,
     status: s.status ?? 'ACTIVE',
     createdAt: s.createdAt ?? new Date().toISOString(),
   }));

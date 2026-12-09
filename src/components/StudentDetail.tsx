@@ -51,11 +51,37 @@ export function StudentDetail({
 
       {tab === 'overview' && (
         <>
+          {student.photoBase64 && (
+            <div style={{ marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
+              <img
+                src={`data:image/jpeg;base64,${student.photoBase64}`}
+                alt={`Ảnh thẻ ${student.fullName}`}
+                style={{
+                  width: 72,
+                  height: 96,
+                  objectFit: 'cover',
+                  borderRadius: 8,
+                  border: '1px solid #e2e8f0',
+                }}
+              />
+              <small style={{ color: '#64748b' }}>Ảnh thẻ sinh viên </small>
+            </div>
+          )}
           <dl className="detail-grid">
             <dt>Mã sinh viên</dt>
             <dd>{student.studentCode}</dd>
             <dt>Email</dt>
             <dd>{student.email}</dd>
+            <dt>Số điện thoại</dt>
+            <dd>{student.phone || '—'}</dd>
+            <dt>Quê quán</dt>
+            <dd>{student.hometown || '—'}</dd>
+            <dt>Nơi thường trú</dt>
+            <dd>{student.permanentAddress || '—'}</dd>
+            <dt>Họ tên bố</dt>
+            <dd>{student.fatherName || '—'}</dd>
+            <dt>Họ tên mẹ</dt>
+            <dd>{student.motherName || '—'}</dd>
             <dt>Khoa</dt>
             <dd>{student.faculty}</dd>
             <dt>Ngành / Lớp</dt>
