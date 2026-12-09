@@ -1,4 +1,5 @@
 import { DEFAULT_APPLET_AID, validateJavaCardAid } from '../utils/aid-validation';
+import { pushToast } from '../utils/toast';
 import type {
   AdminAccount,
   AdminDashboardData,
@@ -61,6 +62,7 @@ export function clearAuthSession(): void {
 
 interface BackendEnvelope<T> {
   success: boolean;
+  status?: number | string;
   data?: T;
   error?: {
     code?: string;
@@ -68,6 +70,44 @@ interface BackendEnvelope<T> {
     details?: unknown;
   };
   message?: string;
+}
+
+export interface BackendFeedbackMeta {
+  status: number | string;
+  message?: string;
+}
+
+let lastBackendMeta: BackendFeedbackMeta | null = null;
+
+export function consumeLastBackendMeta(): BackendFeedbackMeta | null {
+  const meta = lastBackendMeta;
+  lastBackendMeta = null;
+  return meta;
+}
+
+export function notifyApiSuccess(fallbackMessage = 'Thao tác thành công.'): void {
+  const meta = consumeLastBackendMeta();
+  const message = meta?.message?.trim() ? meta.message.trim() : fallbackMessage;
+  pushToast({
+    type: 'success',
+    status: meta?.status ?? 200,
+    message,
+  });
+}
+
+export function notifyApiError(err: unknown, fallbackMessage = 'Thao tác thất bại.'): void {
+  if (err instanceof BackendApiError) {
+    pushToast({
+      type: 'error',
+      status: err.status,
+      message: err.message || fallbackMessage,
+    });
+    return;
+  }
+  pushToast({
+    type: 'error',
+    message: err instanceof Error && err.message ? err.message : fallbackMessage,
+  });
 }
 
 async function requestBackend<T>(
@@ -135,6 +175,19 @@ async function requestBackend<T>(
       `Backend request failed (${response.status})`;
     throw new BackendApiError(response.status, errCode, errMsg, payload?.error?.details ?? null);
   }
+
+  const dataMessage =
+    payload.data &&
+    typeof payload.data === 'object' &&
+    'message' in payload.data &&
+    typeof (payload.data as { message?: unknown }).message === 'string'
+      ? (payload.data as { message: string }).message
+      : undefined;
+
+  lastBackendMeta = {
+    status: payload.status ?? response.status,
+    message: payload.message ?? dataMessage,
+  };
 
   return payload.data as T;
 }
@@ -347,6 +400,7 @@ export interface BackendStudent {
 
 export interface BackendCard {
   cardId: string;
+  cardNumber?: string;
   studentId: string;
   appletAid: string;
   publicKeyHex: string | null;
@@ -595,7 +649,7 @@ export async function loadAdminDashboardData(signal?: AbortSignal): Promise<Admi
     return {
       id: c.cardId,
       studentId: c.studentId,
-      cardNumber: `SSC-${c.cardId.slice(0, 8).toUpperCase()}`,
+      cardNumber: c.cardNumber || `SSC-${c.cardId.slice(0, 8).toUpperCase()}`,
       cardSerial: c.cardId,
       cardType: 'JAVACARD',
       status,

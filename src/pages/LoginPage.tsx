@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { AuthUser } from '../types/admin';
-import { BackendApiError, loginAdmin } from '../services/api';
+import { BackendApiError, loginAdmin, notifyApiError, notifyApiSuccess } from '../services/api';
 import { EyeIcon, EyeOffIcon, LockSolidIcon, UserSolidIcon } from '../components/Icons';
 
 const REMEMBER_USER_KEY = 'ssc_admin_remember_username';
@@ -23,6 +23,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (user: AuthUser) => void
     setError('');
     try {
       const { user } = await loginAdmin(username, password);
+      notifyApiSuccess(`Đăng nhập thành công (${user.username}).`);
       if (rememberMe) {
         window.localStorage.setItem(REMEMBER_USER_KEY, username.trim());
       } else {
@@ -30,6 +31,7 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (user: AuthUser) => void
       }
       onLoggedIn(user);
     } catch (err) {
+      notifyApiError(err, 'Đăng nhập thất bại.');
       setError(
         err instanceof BackendApiError
           ? `[${err.code}] ${err.message}`

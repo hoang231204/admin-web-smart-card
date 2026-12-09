@@ -369,6 +369,128 @@
   line-height: 1;
 }
 
+/* =========================================
+   TOP-RIGHT TOAST NOTIFICATIONS
+   ========================================= */
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.toast-stack {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(390px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast-popup {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(20, 30, 58, 0.18);
+  border: 1px solid transparent;
+  border-left-width: 4px;
+  animation: toastSlideIn 0.2s ease-out;
+}
+
+.toast-success {
+  background: #edfbf4;
+  border-color: #b7eed5;
+  border-left-color: var(--sb-success);
+  color: #116647;
+}
+
+.toast-error {
+  background: #fef1f0;
+  border-color: #f8c6c2;
+  border-left-color: var(--sb-danger);
+  color: #9e2115;
+}
+
+.toast-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 800;
+  margin-top: 1px;
+}
+
+.toast-success .toast-icon {
+  background: var(--sb-success);
+  color: #ffffff;
+}
+
+.toast-error .toast-icon {
+  background: var(--sb-danger);
+  color: #ffffff;
+}
+
+.toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+}
+
+.toast-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.toast-message {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.toast-close {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.toast-close:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.06);
+}
+
 .load-state {
   padding: 48px 24px;
   text-align: center;
@@ -780,31 +902,62 @@
 }
 
 /* =========================================
-   DRAWERS & FORMS
+   CENTERED MODALS & FORMS
    ========================================= */
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .detail-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(34, 46, 77, 0.48);
+  background: rgba(34, 46, 77, 0.52);
+  backdrop-filter: blur(2px);
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
   z-index: 30;
 }
 
 .detail-panel {
   background: #ffffff;
-  width: min(100%, 480px);
-  height: 100%;
+  width: min(100%, 560px);
+  max-height: calc(100vh - 40px);
   overflow: auto;
-  padding: 30px 26px;
-  box-shadow: -10px 0 28px rgba(0, 0, 0, 0.16);
+  padding: 28px 28px 24px;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(20, 30, 58, 0.24);
   position: relative;
+  animation: modalPopIn 0.18s ease-out;
+}
+
+.detail-panel.confirm-panel {
+  width: min(100%, 440px);
+  padding: 26px 26px 22px;
+}
+
+.confirm-message {
+  margin: 0 0 20px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--sb-text);
 }
 
 .eyebrow {
-  font-size: 10.5px;
-  letter-spacing: 1.4px;
-  font-weight: 800;
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.8px;
+  font-weight: 700;
+  text-transform: uppercase;
   color: var(--sb-primary);
 }
 
@@ -831,6 +984,9 @@
   border-radius: 6px;
   width: 32px;
   height: 32px;
+  display: grid;
+  place-items: center;
+  line-height: 1;
   font-size: 20px;
   color: var(--sb-muted);
 }
@@ -999,8 +1155,10 @@
 }
 
 .perm-tag {
-  font-family: monospace;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
+  font-weight: 700;
   background: #eaecf4;
   color: var(--sb-text-dark);
   border-radius: 4px;
@@ -1020,7 +1178,8 @@
 }
 
 .mono {
-  font-family: monospace;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
 }
 
 /* =========================================

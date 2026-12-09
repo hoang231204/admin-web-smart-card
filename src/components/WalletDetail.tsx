@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Student, Transaction, Wallet } from '../types/admin';
-import { BackendApiError, topUpWalletApi } from '../services/api';
+import { BackendApiError, notifyApiError, notifyApiSuccess, topUpWalletApi } from '../services/api';
 import { formatDate, formatMoney, getStatusLabel } from '../utils/format';
 import { Badge } from './Badge';
 
@@ -30,10 +30,11 @@ export function WalletDetail({
     setErr('');
     try {
       const res = await topUpWalletApi(wallet.studentId, Math.floor(amount));
-      onTopUpDone(
-        `Đã nạp ${formatMoney(String(res.amount))} vào ví ${res.studentId}. Số dư mới: ${formatMoney(String(res.balanceAfter))}.`,
-      );
+      const msg = `Đã nạp ${formatMoney(String(res.amount))} vào ví ${res.studentId}. Số dư mới: ${formatMoney(String(res.balanceAfter))}.`;
+      notifyApiSuccess(msg);
+      onTopUpDone(msg);
     } catch (e) {
+      notifyApiError(e, 'Nạp tiền thất bại.');
       setErr(
         e instanceof BackendApiError
           ? `[${e.code}] ${e.message}`

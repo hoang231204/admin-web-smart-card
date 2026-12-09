@@ -6,12 +6,15 @@ import {
   deleteRoleApi,
   getRoleCreateMetaApi,
   getRolePermissionsApi,
+  notifyApiError,
+  notifyApiSuccess,
   updateRoleApi,
   updateRolePermissionsApi,
 } from '../services/api';
 import { formatDate } from '../utils/format';
+import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
 
-export function RolesPage({ onNotice }: { onNotice: (msg: string) => void }) {
+export function RolesPage() {
   const [roles, setRoles] = useState<AdminRoleItem[]>([]);
   const [availablePermissions, setAvailablePermissions] = useState<string[]>([]);
   const [permDraft, setPermDraft] = useState<Record<number, Set<string>>>({});
@@ -27,6 +30,8 @@ export function RolesPage({ onNotice }: { onNotice: (msg: string) => void }) {
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -104,9 +109,10 @@ export function RolesPage({ onNotice }: { onNotice: (msg: string) => void }) {
         permissions: Array.from(permDraft[r.id] ?? []),
       }));
       await updateRolePermissionsApi(payload);
-      onNotice('Đã lưu ma trận phân quyền thành công.');
+      notifyApiSuccess('Đã lưu ma trận phân quyền thành công.');
       setReloadKey((k) => k + 1);
     } catch (err) {
+      notifyApiError(err, 'Không thể cập nhật phân quyền.');
       setError(
         err instanceof BackendApiError
           ? `[${err.code}] ${err.message}`
@@ -119,21 +125,36 @@ export function RolesPage({ onNotice }: { onNotice: (msg: string) => void }) {
     }
   }
 
-  async function handleDelete(role: AdminRoleItem) {
-    if (!window.confirm(`Xóa nhóm quyền "${role.title}"?`)) return;
-    try {
-      await deleteRoleApi(role.id);
-      onNotice(`Đã xóa nhóm quyền "${role.title}".`);
-      setReloadKey((k) => k + 1);
-    } catch (err) {
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể xóa nhóm quyền.',
-      );
-    }
+  function handleDelete(role: AdminRoleItem) {
+    if (deleting) return;
+    setConfirmDialog({
+      eyebrow: 'XÓA NHÓM QUYỀN',
+      title: 'Xác nhận xóa nhóm quyền',
+      message: `Bạn có chắc chắn muốn xóa nhóm quyền "${role.title}"? Thao tác này không thể hoàn tác.`,
+      confirmLabel: 'Xóa nhóm quyền',
+      tone: 'danger',
+      onConfirm: async () => {
+        setDeleting(true);
+        try {
+          await deleteRoleApi(role.id);
+          notifyApiSuccess(`Đã xóa nhóm quyền "${role.title}".`);
+          setReloadKey((k) => k + 1);
+          setConfirmDialog(null);
+        } catch (err) {
+          notifyApiError(err, 'Không thể xóa nhóm quyền.');
+          setError(
+            err instanceof BackendApiError
+              ? `[${err.code}] ${err.message}`
+              : err instanceof Error
+                ? err.message
+                : 'Không thể xóa nhóm quyền.',
+          );
+          setConfirmDialog(null);
+        } finally {
+          setDeleting(false);
+        }
+      },
+    });
   }
 
   async function handleSubmitForm(event: FormEvent<HTMLFormElement>) {
@@ -144,18 +165,19 @@ export function RolesPage({ onNotice }: { onNotice: (msg: string) => void }) {
     try {
       if (editing) {
         await updateRoleApi(editing.id, { title: title.trim(), description: description.trim() });
-        onNotice(`Đã cập nhật nhóm quyền "${title.trim()}".`);
+        notifyApiSuccess(`Đã cập nhật nhóm quyền "${title.trim()}".`);
       } else {
         await createRoleApi({
           title: title.trim(),
           description: description.trim(),
           permissions: [],
         });
-        onNotice(`Đã tạo nhóm quyền "${title.trim()}".`);
+        notifyApiSuccess(`Đã tạo nhóm quyền "${title.trim()}".`);
       }
       setFormOpen(false);
       setReloadKey((k) => k + 1);
     } catch (err) {
+      notifyApiError(err, 'Không thể lưu nhóm quyền.');
       setFormError(
         err instanceof BackendApiError
           ? `[${err.code}] ${err.message}`
@@ -365,6 +387,19 @@ export function RolesPage({ onNotice }: { onNotice: (msg: string) => void }) {
             </form>
           </section>
         </div>
+      )}
+
+      {confirmDialog && (
+        <ConfirmModal
+          eyebrow={confirmDialog.eyebrow}
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          tone={confirmDialog.tone}
+          busy={deleting}
+          onConfirm={() => void confirmDialog.onConfirm()}
+          onCancel={() => setConfirmDialog(null)}
+        />
       )}
     </>
   );

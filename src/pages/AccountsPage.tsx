@@ -5,21 +5,23 @@ import {
   createAdminAccountApi,
   deleteAdminAccountApi,
   listAdminAccountsApi,
+  notifyApiError,
+  notifyApiSuccess,
   updateAdminAccountApi,
   updateAdminAccountStatusApi,
 } from '../services/api';
 import { formatDate } from '../utils/format';
+import { pushToast } from '../utils/toast';
 import { Badge } from '../components/Badge';
 import { BulkActionBar, type BulkAction } from '../components/BulkActionBar';
+import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
 import { DataTable } from '../components/DataTable';
 import { RowActions } from '../components/RowActions';
 
 export function AccountsPage({
   currentUser,
-  onNotice,
 }: {
   currentUser: AuthUser;
-  onNotice: (msg: string) => void;
 }) {
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,6 +47,7 @@ export function AccountsPage({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -152,18 +155,19 @@ export function AccountsPage({
           role,
           ...(password ? { password } : {}),
         });
-        onNotice(`Đã cập nhật tài khoản ${editing.username}.`);
+        notifyApiSuccess(`Đã cập nhật tài khoản ${editing.username}.`);
       } else {
         const created = await createAdminAccountApi({
           username: username.trim(),
           password,
           role,
         });
-        onNotice(`Đã tạo tài khoản ${created.username} (${created.role}).`);
+        notifyApiSuccess(`Đã tạo tài khoản ${created.username} (${created.role}).`);
       }
       setFormOpen(false);
       setReloadKey((v) => v + 1);
     } catch (err) {
+      notifyApiError(err, 'Không thể lưu tài khoản.');
       setFormError(
         err instanceof BackendApiError
           ? `[${err.code}] ${err.message}`
@@ -182,13 +186,14 @@ export function AccountsPage({
     setError('');
     try {
       await updateAdminAccountStatusApi(acc.id, !acc.isActive);
-      onNotice(
+      notifyApiSuccess(
         acc.isActive
           ? `Đã khóa tài khoản ${acc.username}.`
           : `Đã mở khóa tài khoản ${acc.username}.`,
       );
       setReloadKey((v) => v + 1);
     } catch (err) {
+      notifyApiError(err, 'Không thể thay đổi trạng thái tài khoản.');
       setError(
         err instanceof BackendApiError
           ? `[${err.code}] ${err.message}`
@@ -201,68 +206,100 @@ export function AccountsPage({
     }
   }
 
-  async function handleDelete(acc: AdminAccount) {
+  function handleDelete(acc: AdminAccount) {
     if (busyId !== null) return;
-    if (!window.confirm(`Xác nhận xóa tài khoản "${acc.username}"?`)) return;
-    setBusyId(acc.id);
-    setError('');
-    try {
-      await deleteAdminAccountApi(acc.id);
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(String(acc.id));
-        return next;
-      });
-      onNotice(`Đã xóa tài khoản ${acc.username}.`);
-      setReloadKey((v) => v + 1);
-    } catch (err) {
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể xóa tài khoản.',
-      );
-    } finally {
-      setBusyId(null);
-    }
+    setConfirmDialog({
+      eyebrow: 'XÓA TÀI KHOẢN',
+      title: 'Xác nhận xóa tài khoản',
+      message: `Bạn có chắc chắn muốn xóa tài khoản "${acc.username}"? Thao tác này không thể hoàn tác.`,
+      confirmLabel: 'Xóa tài khoản',
+      tone: 'danger',
+      onConfirm: async () => {
+        setBusyId(acc.id);
+        setError('');
+        try {
+          await deleteAdminAccountApi(acc.id);
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(String(acc.id));
+            return next;
+          });
+          notifyApiSuccess(`Đã xóa tài khoản ${acc.username}.`);
+          setReloadKey((v) => v + 1);
+          setConfirmDialog(null);
+        } catch (err) {
+          notifyApiError(err, 'Không thể xóa tài khoản.');
+          setError(
+            err instanceof BackendApiError
+              ? `[${err.code}] ${err.message}`
+              : err instanceof Error
+                ? err.message
+                : 'Không thể xóa tài khoản.',
+          );
+          setConfirmDialog(null);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
   }
 
-  async function handleBulkApply() {
+  function handleBulkApply() {
     const ids = Array.from(selectedIds)
       .map((v) => Number(v))
       .filter((id) => id !== currentUser.id);
     if (!bulkAction || ids.length === 0 || bulkBusy) {
       if (selectedIds.size > 0 && ids.length === 0) {
-        onNotice('Không thể tự khóa hoặc xóa tài khoản đang đăng nhập.');
+        pushToast({
+          type: 'error',
+          status: 400,
+          message: 'Không thể tự khóa hoặc xóa tài khoản đang đăng nhập.',
+        });
       }
       return;
     }
-    const actionLabel = bulkAction === 'DELETE' ? 'xóa' : 'khóa';
-    if (!window.confirm(`Xác nhận ${actionLabel} ${ids.length} tài khoản đã chọn?`)) return;
-
-    setBulkBusy(true);
-    try {
-      const results = await Promise.allSettled(
-        ids.map((id) =>
-          bulkAction === 'DELETE'
-            ? deleteAdminAccountApi(id)
-            : updateAdminAccountStatusApi(id, false),
-        ),
-      );
-      const ok = results.filter((r) => r.status === 'fulfilled').length;
-      const fail = results.length - ok;
-      onNotice(
-        fail === 0
-          ? `Đã ${actionLabel} thành công ${ok} tài khoản.`
-          : `Đã ${actionLabel} ${ok}/${results.length} tài khoản (${fail} thất bại).`,
-      );
-      setSelectedIds(new Set());
-      setBulkAction('');
-      if (ok > 0) setReloadKey((v) => v + 1);
-    } finally {
-      setBulkBusy(false);
-    }
+    const isDelete = bulkAction === 'DELETE';
+    const actionLabel = isDelete ? 'xóa' : 'khóa';
+    setConfirmDialog({
+      eyebrow: 'THAO TÁC HÀNG LOẠT',
+      title: isDelete ? 'Xác nhận xóa tài khoản' : 'Xác nhận khóa tài khoản',
+      message: `Bạn có chắc chắn muốn ${actionLabel} ${ids.length} tài khoản đã chọn?`,
+      confirmLabel: isDelete ? 'Xóa đã chọn' : 'Khóa đã chọn',
+      tone: 'danger',
+      onConfirm: async () => {
+        setBulkBusy(true);
+        try {
+          const results = await Promise.allSettled(
+            ids.map((id) =>
+              isDelete
+                ? deleteAdminAccountApi(id)
+                : updateAdminAccountStatusApi(id, false),
+            ),
+          );
+          const ok = results.filter((r) => r.status === 'fulfilled').length;
+          const fail = results.length - ok;
+          if (fail === 0) {
+            notifyApiSuccess(`Đã ${actionLabel} thành công ${ok} tài khoản.`);
+          } else {
+            const firstErr = results.find((r) => r.status === 'rejected');
+            const errObj = firstErr && firstErr.status === 'rejected' ? firstErr.reason : null;
+            const errStatus = errObj instanceof BackendApiError ? errObj.status : undefined;
+            const errMsg = errObj instanceof Error ? errObj.message : 'Lỗi không xác định';
+            pushToast({
+              type: 'error',
+              status: errStatus,
+              message: `Đã ${actionLabel} ${ok}/${results.length} tài khoản (${fail} thất bại: ${errMsg}).`,
+            });
+          }
+          setSelectedIds(new Set());
+          setBulkAction('');
+          if (ok > 0) setReloadKey((v) => v + 1);
+          setConfirmDialog(null);
+        } finally {
+          setBulkBusy(false);
+        }
+      },
+    });
   }
 
   const filtered = accounts.filter((acc) => {
@@ -323,7 +360,7 @@ export function AccountsPage({
         <div className="panel-head">
           <div>
             <h2>Quản lý tài khoản quản trị</h2>
-            <p>Tích chọn để thao tác hàng loạt hoặc dùng các nút thao tác trên từng tài khoản</p>
+            {/* <p>Tích chọn để thao tác hàng loạt hoặc dùng các nút thao tác trên từng tài khoản</p> */}
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{filtered.length} tài khoản</span>
@@ -549,6 +586,19 @@ export function AccountsPage({
             </form>
           </section>
         </div>
+      )}
+
+      {confirmDialog && (
+        <ConfirmModal
+          eyebrow={confirmDialog.eyebrow}
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          tone={confirmDialog.tone}
+          busy={busyId !== null || bulkBusy}
+          onConfirm={() => void confirmDialog.onConfirm()}
+          onCancel={() => setConfirmDialog(null)}
+        />
       )}
     </>
   );

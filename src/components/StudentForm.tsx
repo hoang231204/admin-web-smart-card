@@ -5,6 +5,8 @@ import {
   DEFAULT_APPLET_AID,
   createStudentApi,
   issueCardApi,
+  notifyApiError,
+  notifyApiSuccess,
   updateStudentApi,
   validateJavaCardAid,
 } from '../services/api';
@@ -86,11 +88,11 @@ export function StudentForm({
         : await createStudentApi(fields);
 
       if (!shouldIssueCard) {
-        onSaved(
-          student
-            ? `Đã cập nhật sinh viên ${saved.studentId} trên Backend.`
-            : `Đã tạo sinh viên ${saved.studentId} & ví (0 ₫) trên Backend.`,
-        );
+        const msg = student
+          ? `Đã cập nhật sinh viên ${saved.studentId}.`
+          : `Đã tạo sinh viên ${saved.studentId} & ví (0 ₫).`;
+        notifyApiSuccess(msg);
+        onSaved(msg);
         return;
       }
 
@@ -100,10 +102,11 @@ export function StudentForm({
           initialPin: pin,
           appletAid: aidCheck.normalized,
         });
-        onSaved(
-          `Đã tạo sinh viên ${saved.studentId} và phát hành thẻ ${issued.cardId.slice(0, 8).toUpperCase()} qua Backend (session=${issued.simulatorSessionId ?? '—'}).`,
-        );
+        const msg = `Đã tạo sinh viên ${saved.studentId} và phát hành thẻ ${issued.cardNumber ?? issued.cardId.slice(0, 8).toUpperCase()}.`;
+        notifyApiSuccess(msg);
+        onSaved(msg);
       } catch (issueErr) {
+        notifyApiError(issueErr, `Đã tạo sinh viên ${saved.studentId}, nhưng phát hành thẻ thất bại.`);
         const reason =
           issueErr instanceof BackendApiError
             ? `[${issueErr.code}] ${issueErr.message}`
@@ -115,6 +118,7 @@ export function StudentForm({
         );
       }
     } catch (reason) {
+      notifyApiError(reason, 'Không thể lưu sinh viên.');
       setError(reason instanceof Error ? reason.message : 'Không thể lưu sinh viên.');
     } finally {
       setSaving(false);

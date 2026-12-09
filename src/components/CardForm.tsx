@@ -4,6 +4,8 @@ import {
   BackendApiError,
   DEFAULT_APPLET_AID,
   issueCardApi,
+  notifyApiError,
+  notifyApiSuccess,
   validateJavaCardAid,
 } from '../services/api';
 
@@ -55,10 +57,11 @@ export function CardForm({
         initialPin: pin,
         appletAid: aidCheck.normalized,
       });
-      onCreated(
-        `Đã phát hành thẻ ${issued.cardId.slice(0, 8).toUpperCase()} cho ${selectedStudent.studentCode} qua Backend (session=${issued.simulatorSessionId ?? '—'}, trạng thái=${issued.cardStatus}).`,
-      );
+      const msg = `Đã phát hành thẻ ${issued.cardNumber ?? issued.cardId.slice(0, 8).toUpperCase()} cho ${selectedStudent.studentCode}.`;
+      notifyApiSuccess(msg);
+      onCreated(msg);
     } catch (reason) {
+      notifyApiError(reason, 'Không thể phát hành thẻ qua Backend.');
       const msg =
         reason instanceof BackendApiError
           ? `[${reason.code}] ${reason.message}`

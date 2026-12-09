@@ -3,29 +3,17 @@ import type { Card, Student } from '../types/admin';
 import {
   BackendApiError,
   DEFAULT_APPLET_AID,
+  notifyApiError,
+  notifyApiSuccess,
   updateCardStatusApi,
 } from '../services/api';
 import { formatDate } from '../utils/format';
 import { Badge } from './Badge';
 
-type CardLifecycleAction = 'SUSPEND' | 'REACTIVATE' | 'REVOKE';
-
-const REASON_OPTIONS: Record<CardLifecycleAction, { value: string; label: string }[]> = {
-  SUSPEND: [
-    { value: 'LOST_CARD', label: 'LOST_CARD · Sinh viên báo mất thẻ' },
-    { value: 'SUSPICIOUS_ACTIVITY', label: 'SUSPICIOUS_ACTIVITY · Hoạt động bất thường' },
-    { value: 'ADMIN_REQUEST', label: 'ADMIN_REQUEST · Tạm khóa theo yêu cầu quản trị' },
-  ],
-  REACTIVATE: [
-    { value: 'VERIFIED_OWNER', label: 'VERIFIED_OWNER · Đã xác minh chủ thẻ' },
-    { value: 'ADMIN_REQUEST', label: 'ADMIN_REQUEST · Mở khóa theo yêu cầu quản trị' },
-  ],
-  REVOKE: [
-    { value: 'REPLACED', label: 'REPLACED · Thu hồi để cấp thẻ thay thế' },
-    { value: 'COMPROMISED', label: 'COMPROMISED · Nghi ngờ lộ thông tin thẻ' },
-    { value: 'GRADUATED', label: 'GRADUATED · Sinh viên đã tốt nghiệp / thôi học' },
-  ],
-};
+const REACTIVATE_REASONS = [
+  { value: 'VERIFIED_OWNER', label: 'VERIFIED_OWNER · Đã xác minh chủ thẻ' },
+  { value: 'ADMIN_REQUEST', label: 'ADMIN_REQUEST · Mở khóa theo yêu cầu quản trị' },
+];
 
 export function CardDetail({
   card,
@@ -38,31 +26,27 @@ export function CardDetail({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [pendingAction, setPendingAction] = useState<CardLifecycleAction | null>(null);
-  const [reason, setReason] = useState('');
+  const [confirmReactivate, setConfirmReactivate] = useState(false);
+  const [reason, setReason] = useState(REACTIVATE_REASONS[0].value);
   const [note, setNote] = useState('');
 
-  function openLifecycleConfirm(action: CardLifecycleAction) {
-    setPendingAction(action);
-    setReason(REASON_OPTIONS[action][0].value);
+  function openReactivateConfirm() {
+    setConfirmReactivate(true);
+    setReason(REACTIVATE_REASONS[0].value);
     setNote('');
     setError('');
   }
 
-  async function submitLifecycleAction() {
-    if (!pendingAction) return;
+  async function submitReactivate() {
     setBusy(true);
     setError('');
     try {
-      await updateCardStatusApi(card.id, pendingAction);
-      const actionLabel =
-        pendingAction === 'SUSPEND'
-          ? 'tạm dừng'
-          : pendingAction === 'REACTIVATE'
-            ? 'mở khóa'
-            : 'thu hồi';
-      onCardUpdated(`Đã ${actionLabel} thẻ ${card.cardNumber} (lý do: ${reason}).`);
+      await updateCardStatusApi(card.id, 'REACTIVATE');
+      const msg = `Đã mở khóa thẻ ${card.cardNumber} (lý do: ${reason}).`;
+      notifyApiSuccess(msg);
+      onCardUpdated(msg);
     } catch (err) {
+      notifyApiError(err, 'Không thể cập nhật trạng thái thẻ.');
       setError(
         err instanceof BackendApiError
           ? `[${err.code}] ${err.message}`
@@ -104,62 +88,35 @@ export function CardDetail({
         </p>
       )}
 
-      <div className="detail-actions">
-        {card.status === 'ACTIVE' && (
+      {card.status === 'BLOCKED' && (
+        <div className="detail-actions">
           <button
             className="refresh"
             type="button"
             disabled={busy}
-            onClick={() => openLifecycleConfirm('SUSPEND')}
-          >
-            Tạm dừng thẻ
-          </button>
-        )}
-        {card.status === 'BLOCKED' && (
-          <button
-            className="refresh"
-            type="button"
-            disabled={busy}
-            onClick={() => openLifecycleConfirm('REACTIVATE')}
+            onClick={openReactivateConfirm}
           >
             Mở khóa thẻ
           </button>
-        )}
-        {card.status !== 'REVOKED' && (
-          <button
-            className="danger-button"
-            type="button"
-            disabled={busy}
-            onClick={() => openLifecycleConfirm('REVOKE')}
-          >
-            Thu hồi thẻ
-          </button>
-        )}
-      </div>
+        </div>
+      )}
 
-      {pendingAction && (
+      {confirmReactivate && (
         <div
           className="lifecycle-confirm"
           role="region"
-          aria-label="Xác nhận thay đổi vòng đời thẻ"
+          aria-label="Xác nhận mở khóa thẻ"
         >
-          <strong>
-            {pendingAction === 'SUSPEND'
-              ? `Xác nhận tạm dừng thẻ ${card.cardNumber}`
-              : pendingAction === 'REACTIVATE'
-                ? `Xác nhận mở khóa thẻ ${card.cardNumber}`
-                : `Cảnh báo: Thu hồi vĩnh viễn thẻ ${card.cardNumber}`}
-          </strong>
+          <strong>Xác nhận mở khóa thẻ {card.cardNumber}</strong>
           <p className="form-note" style={{ marginTop: 6 }}>
-            {pendingAction === 'REVOKE'
-              ? 'Thao tác thu hồi không thể hoàn tác theo quy trình thông thường; thẻ sẽ bị vô hiệu hóa vĩnh viễn.'
-              : `Đối tượng bị ảnh hưởng: ${card.cardNumber}${owner ? ` (${owner.studentCode})` : ''}.`}
+            Đối tượng bị ảnh hưởng: {card.cardNumber}
+            {owner ? ` (${owner.studentCode})` : ''}.
           </p>
           <div className="student-form" style={{ marginTop: 10 }}>
             <label>
               Lý do
               <select value={reason} onChange={(event) => setReason(event.target.value)}>
-                {REASON_OPTIONS[pendingAction].map((opt) => (
+                {REACTIVATE_REASONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
@@ -181,15 +138,15 @@ export function CardDetail({
               type="button"
               className="refresh"
               disabled={busy}
-              onClick={() => setPendingAction(null)}
+              onClick={() => setConfirmReactivate(false)}
             >
               Hủy
             </button>
             <button
               type="button"
-              className={pendingAction === 'REVOKE' ? 'danger-button' : 'primary-button'}
+              className="primary-button"
               disabled={busy}
-              onClick={submitLifecycleAction}
+              onClick={submitReactivate}
             >
               {busy ? 'Đang xử lý…' : 'Xác nhận'}
             </button>

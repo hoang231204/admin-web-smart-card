@@ -10,6 +10,8 @@ import {
   getAuthToken,
   getAuthUser,
   loadAdminDashboardData,
+  notifyApiError,
+  notifyApiSuccess,
   updateCardStatusApi,
   updateStudentStatusApi,
   updateWalletStatusApi,
@@ -22,11 +24,14 @@ import {
   getStatusLabel,
 } from './utils/format';
 import { queryRows } from './utils/query';
+import { pushToast } from './utils/toast';
 import { Badge } from './components/Badge';
 import { BulkActionBar, type BulkAction } from './components/BulkActionBar';
 import { CardForm } from './components/CardForm';
+import { ConfirmModal, type ConfirmDialogState } from './components/ConfirmModal';
 import { DataTable } from './components/DataTable';
 import { DetailDrawer } from './components/DetailDrawer';
+import { ToastContainer } from './components/ToastContainer';
 import {
   CardIcon,
   ChevronLeftIcon,
@@ -92,10 +97,10 @@ export default function App() {
   const [detail, setDetail] = useState('');
   const [formStudent, setFormStudent] = useState<string | null>(null);
   const [showCardForm, setShowCardForm] = useState(false);
-  const [notice, setNotice] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkAction, setBulkAction] = useState<BulkAction>('');
   const [actionBusy, setActionBusy] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   useEffect(() => {
     if (!authUser) {
@@ -152,8 +157,8 @@ export default function App() {
     setAuthUser(null);
     setData(null);
     setDetail('');
-    setNotice('');
     setSelectedIds(new Set());
+    pushToast({ type: 'success', status: 200, message: 'Đã đăng xuất khỏi hệ thống.' });
   }
 
   function toggleRowSelection(id: string) {
@@ -215,85 +220,104 @@ export default function App() {
     }
   }
 
-  async function handleRowLock(id: string, labelText: string, currentStatus?: string) {
+  function handleRowLock(id: string, labelText: string, currentStatus?: string) {
     if (actionBusy) return;
     const isLocked = currentStatus === 'SUSPENDED' || currentStatus === 'BLOCKED';
-    if (!window.confirm(`Xác nhận ${isLocked ? 'mở khóa' : 'khóa'} ${labelText}?`)) return;
-    setActionBusy(true);
-    try {
-      const msg = await lockItemById(id, currentStatus);
-      setNotice(`${msg} ${labelText}.`);
-      setRefresh((v) => v + 1);
-    } catch (err) {
-      setNotice(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể cập nhật trạng thái.',
-      );
-    } finally {
-      setActionBusy(false);
-    }
+    setConfirmDialog({
+      eyebrow: isLocked ? 'MỞ KHÓA MỤC' : 'KHÓA MỤC',
+      title: isLocked ? 'Xác nhận mở khóa' : 'Xác nhận khóa',
+      message: `Bạn có chắc chắn muốn ${isLocked ? 'mở khóa' : 'khóa'} ${labelText}?`,
+      confirmLabel: isLocked ? 'Mở khóa' : 'Khóa',
+      tone: isLocked ? 'primary' : 'danger',
+      onConfirm: async () => {
+        setActionBusy(true);
+        try {
+          const msg = await lockItemById(id, currentStatus);
+          notifyApiSuccess(`${msg} ${labelText}.`);
+          setRefresh((v) => v + 1);
+          setConfirmDialog(null);
+        } catch (err) {
+          notifyApiError(err, 'Không thể cập nhật trạng thái.');
+          setConfirmDialog(null);
+        } finally {
+          setActionBusy(false);
+        }
+      },
+    });
   }
 
-  async function handleRowDelete(id: string, labelText: string) {
+  function handleRowDelete(id: string, labelText: string) {
     if (actionBusy) return;
-    if (!window.confirm(`Xác nhận xóa ${labelText}?`)) return;
-    setActionBusy(true);
-    try {
-      await deleteItemById(id);
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-      setNotice(`Đã xóa ${labelText}.`);
-      setRefresh((v) => v + 1);
-    } catch (err) {
-      setNotice(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể xóa mục đã chọn.',
-      );
-    } finally {
-      setActionBusy(false);
-    }
+    setConfirmDialog({
+      eyebrow: 'XÓA DỮ LIỆU',
+      title: 'Xác nhận xóa',
+      message: `Bạn có chắc chắn muốn xóa ${labelText}? Thao tác này không thể hoàn tác.`,
+      confirmLabel: 'Xóa',
+      tone: 'danger',
+      onConfirm: async () => {
+        setActionBusy(true);
+        try {
+          await deleteItemById(id);
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(id);
+            return next;
+          });
+          notifyApiSuccess(`Đã xóa ${labelText}.`);
+          setRefresh((v) => v + 1);
+          setConfirmDialog(null);
+        } catch (err) {
+          notifyApiError(err, 'Không thể xóa mục đã chọn.');
+          setConfirmDialog(null);
+        } finally {
+          setActionBusy(false);
+        }
+      },
+    });
   }
 
-  async function handleBulkApply() {
+  function handleBulkApply() {
     const ids = Array.from(selectedIds);
     if (!bulkAction || ids.length === 0 || actionBusy) return;
-    const actionLabel = bulkAction === 'DELETE' ? 'xóa' : 'khóa';
-    if (!window.confirm(`Xác nhận ${actionLabel} ${ids.length} mục đã chọn?`)) return;
-
-    setActionBusy(true);
-    try {
-      const results = await Promise.allSettled(
-        ids.map((id) => (bulkAction === 'DELETE' ? deleteItemById(id) : lockItemById(id))),
-      );
-      const ok = results.filter((r) => r.status === 'fulfilled').length;
-      const fail = results.length - ok;
-      const firstErr = results.find((r) => r.status === 'rejected');
-      const errReason =
-        firstErr && firstErr.status === 'rejected'
-          ? firstErr.reason instanceof Error
-            ? firstErr.reason.message
-            : 'Lỗi không xác định'
-          : '';
-      setNotice(
-        fail === 0
-          ? `Đã ${actionLabel} thành công ${ok} mục.`
-          : `Đã ${actionLabel} ${ok}/${results.length} mục (${fail} thất bại${errReason ? `: ${errReason}` : ''}).`,
-      );
-      setSelectedIds(new Set());
-      setBulkAction('');
-      if (ok > 0) setRefresh((v) => v + 1);
-    } finally {
-      setActionBusy(false);
-    }
+    const isDelete = bulkAction === 'DELETE';
+    const actionLabel = isDelete ? 'xóa' : 'khóa';
+    setConfirmDialog({
+      eyebrow: 'THAO TÁC HÀNG LOẠT',
+      title: isDelete ? 'Xác nhận xóa nhiều mục' : 'Xác nhận khóa nhiều mục',
+      message: `Bạn có chắc chắn muốn ${actionLabel} ${ids.length} mục đã chọn?`,
+      confirmLabel: isDelete ? 'Xóa đã chọn' : 'Khóa đã chọn',
+      tone: 'danger',
+      onConfirm: async () => {
+        setActionBusy(true);
+        try {
+          const results = await Promise.allSettled(
+            ids.map((id) => (isDelete ? deleteItemById(id) : lockItemById(id))),
+          );
+          const ok = results.filter((r) => r.status === 'fulfilled').length;
+          const fail = results.length - ok;
+          const firstErr = results.find((r) => r.status === 'rejected');
+          if (fail === 0) {
+            notifyApiSuccess(`Đã ${actionLabel} thành công ${ok} mục.`);
+          } else {
+            const errObj = firstErr && firstErr.status === 'rejected' ? firstErr.reason : null;
+            const errStatus = errObj instanceof BackendApiError ? errObj.status : undefined;
+            const errReason =
+              errObj instanceof Error ? errObj.message : 'Lỗi không xác định';
+            pushToast({
+              type: 'error',
+              status: errStatus,
+              message: `Đã ${actionLabel} ${ok}/${results.length} mục (${fail} thất bại: ${errReason}).`,
+            });
+          }
+          setSelectedIds(new Set());
+          setBulkAction('');
+          if (ok > 0) setRefresh((v) => v + 1);
+          setConfirmDialog(null);
+        } finally {
+          setActionBusy(false);
+        }
+      },
+    });
   }
 
   const title = NAV_ITEMS.find((item) => item.id === section)?.label ?? 'Dashboard';
@@ -315,12 +339,15 @@ export default function App() {
 
   if (!authUser) {
     return (
-      <LoginPage
-        onLoggedIn={(user) => {
-          setAuthUser(user);
-          setRefresh((v) => v + 1);
-        }}
-      />
+      <>
+        <LoginPage
+          onLoggedIn={(user) => {
+            setAuthUser(user);
+            setRefresh((v) => v + 1);
+          }}
+        />
+        <ToastContainer />
+      </>
     );
   }
 
@@ -703,15 +730,6 @@ export default function App() {
             <h1>{title}</h1>
           </div>
 
-          {notice && (
-            <div className="notice result-notice" role="status">
-              <span>{notice}</span>
-              <button type="button" onClick={() => setNotice('')} aria-label="Đóng thông báo">
-                ×
-              </button>
-            </div>
-          )}
-
           {loading ? (
             <div className="panel load-state" role="status">
               Đang tải dữ liệu…
@@ -726,9 +744,9 @@ export default function App() {
           ) : data && section === 'overview' ? (
             <OverviewPage data={data} studentsById={studentsById} />
           ) : data && section === 'accounts' ? (
-            <AccountsPage currentUser={authUser} onNotice={setNotice} />
+            <AccountsPage currentUser={authUser} />
           ) : data && section === 'roles' ? (
-            <RolesPage onNotice={setNotice} />
+            <RolesPage />
           ) : data ? (
             <section className="panel table-panel">
               <div className="panel-head">
@@ -900,9 +918,8 @@ export default function App() {
             setSection('cards');
             setDetail(cardId);
           }}
-          onUpdated={(msg) => {
+          onUpdated={() => {
             setDetail('');
-            setNotice(msg);
             setRefresh((value) => value + 1);
           }}
         />
@@ -913,9 +930,8 @@ export default function App() {
           student={data.students.find((item) => item.id === formStudent)}
           currentCard={formStudent ? currentCardByStudent.get(formStudent) : undefined}
           onClose={() => setFormStudent(null)}
-          onSaved={(msg) => {
+          onSaved={() => {
             setFormStudent(null);
-            setNotice(msg ?? 'Đã lưu thông tin sinh viên.');
             setRefresh((value) => value + 1);
           }}
         />
@@ -926,13 +942,27 @@ export default function App() {
           students={data.students}
           currentCardByStudent={currentCardByStudent}
           onClose={() => setShowCardForm(false)}
-          onCreated={(msg) => {
+          onCreated={() => {
             setShowCardForm(false);
-            setNotice(msg);
             setRefresh((value) => value + 1);
           }}
         />
       )}
+
+      {confirmDialog && (
+        <ConfirmModal
+          eyebrow={confirmDialog.eyebrow}
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          tone={confirmDialog.tone}
+          busy={actionBusy}
+          onConfirm={() => void confirmDialog.onConfirm()}
+          onCancel={() => setConfirmDialog(null)}
+        />
+      )}
+
+      <ToastContainer />
     </div>
   );
 }

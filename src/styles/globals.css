@@ -15,8 +15,9 @@
   --login-bg: #dbeeff;
   --login-blue: #1b75bc;
   --login-blue-hover: #145e98;
+  --font-sans: 'Be Vietnam Pro', 'Segoe UI', Roboto, Arial, sans-serif;
 
-  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-family: var(--font-sans);
   color: var(--sb-text);
   background: var(--sb-bg);
   font-synthesis: none;
@@ -27,10 +28,25 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  font-family: var(--font-sans);
+}
+
 body {
   margin: 0;
   background: var(--sb-bg);
   color: var(--sb-text);
+}
+
+button,
+input,
+select,
+textarea,
+optgroup,
+code,
+pre {
+  font-family: var(--font-sans);
 }
 
 button {
@@ -245,7 +261,9 @@ select:focus-visible {
 }
 
 .login-meta code {
-  font-family: monospace;
+  font-family: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 /* =========================================
