@@ -179,10 +179,10 @@ export default function App() {
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
-  const authUserId = authUser?.id ?? null;
+  const isLoggedIn = Boolean(authUser);
 
   useEffect(() => {
-    if (!authUserId) {
+    if (!isLoggedIn) {
       setLoading(false);
       return;
     }
@@ -221,7 +221,7 @@ export default function App() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [authUserId, refresh]);
+  }, [isLoggedIn, refresh]);
 
   const visibleNavItems = useMemo(
     () =>
@@ -455,7 +455,7 @@ export default function App() {
   const title = currentNavItem?.label ?? 'Dashboard';
   const isSectionForbidden = Boolean(
     currentNavItem?.requiredPermission &&
-      !hasPermission(authUser, currentNavItem.requiredPermission),
+    !hasPermission(authUser, currentNavItem.requiredPermission),
   );
   const studentsById = useMemo(
     () => new Map(data?.students.map((item) => [item.id, item]) ?? []),
@@ -547,15 +547,15 @@ export default function App() {
       headings = [
         ...(sectionSelectable
           ? [
-              <input
-                key="chk-all"
-                type="checkbox"
-                className="row-checkbox"
-                aria-label="Chọn tất cả"
-                checked={allChecked}
-                onChange={() => toggleAllSelection(rowKeys)}
-              />,
-            ]
+            <input
+              key="chk-all"
+              type="checkbox"
+              className="row-checkbox"
+              aria-label="Chọn tất cả"
+              checked={allChecked}
+              onChange={() => toggleAllSelection(rowKeys)}
+            />,
+          ]
           : []),
         'Mã SV',
         'Họ tên',
@@ -569,15 +569,15 @@ export default function App() {
       rows = result.items.map((item) => [
         ...(sectionSelectable
           ? [
-              <input
-                key="chk"
-                type="checkbox"
-                className="row-checkbox"
-                aria-label={`Chọn ${item.studentCode}`}
-                checked={selectedIds.has(item.id)}
-                onChange={() => toggleRowSelection(item.id)}
-              />,
-            ]
+            <input
+              key="chk"
+              type="checkbox"
+              className="row-checkbox"
+              aria-label={`Chọn ${item.studentCode}`}
+              checked={selectedIds.has(item.id)}
+              onChange={() => toggleRowSelection(item.id)}
+            />,
+          ]
           : []),
         item.studentCode,
         item.fullName,
@@ -623,15 +623,15 @@ export default function App() {
       headings = [
         ...(sectionSelectable
           ? [
-              <input
-                key="chk-all"
-                type="checkbox"
-                className="row-checkbox"
-                aria-label="Chọn tất cả"
-                checked={allChecked}
-                onChange={() => toggleAllSelection(rowKeys)}
-              />,
-            ]
+            <input
+              key="chk-all"
+              type="checkbox"
+              className="row-checkbox"
+              aria-label="Chọn tất cả"
+              checked={allChecked}
+              onChange={() => toggleAllSelection(rowKeys)}
+            />,
+          ]
           : []),
         'Số thẻ',
         'Mã sinh viên',
@@ -645,15 +645,15 @@ export default function App() {
         return [
           ...(sectionSelectable
             ? [
-                <input
-                  key="chk"
-                  type="checkbox"
-                  className="row-checkbox"
-                  aria-label={`Chọn ${item.cardNumber}`}
-                  checked={selectedIds.has(item.id)}
-                  onChange={() => toggleRowSelection(item.id)}
-                />,
-              ]
+              <input
+                key="chk"
+                type="checkbox"
+                className="row-checkbox"
+                aria-label={`Chọn ${item.cardNumber}`}
+                checked={selectedIds.has(item.id)}
+                onChange={() => toggleRowSelection(item.id)}
+              />,
+            ]
             : []),
           item.cardNumber,
           owner?.studentCode ?? item.studentId ?? '—',
@@ -691,15 +691,15 @@ export default function App() {
       headings = [
         ...(sectionSelectable
           ? [
-              <input
-                key="chk-all"
-                type="checkbox"
-                className="row-checkbox"
-                aria-label="Chọn tất cả"
-                checked={allChecked}
-                onChange={() => toggleAllSelection(rowKeys)}
-              />,
-            ]
+            <input
+              key="chk-all"
+              type="checkbox"
+              className="row-checkbox"
+              aria-label="Chọn tất cả"
+              checked={allChecked}
+              onChange={() => toggleAllSelection(rowKeys)}
+            />,
+          ]
           : []),
         'Sinh viên',
         'Mã SV',
@@ -713,15 +713,15 @@ export default function App() {
         return [
           ...(sectionSelectable
             ? [
-                <input
-                  key="chk"
-                  type="checkbox"
-                  className="row-checkbox"
-                  aria-label={`Chọn ví ${ownerCode}`}
-                  checked={selectedIds.has(item.id)}
-                  onChange={() => toggleRowSelection(item.id)}
-                />,
-              ]
+              <input
+                key="chk"
+                type="checkbox"
+                className="row-checkbox"
+                aria-label={`Chọn ví ${ownerCode}`}
+                checked={selectedIds.has(item.id)}
+                onChange={() => toggleRowSelection(item.id)}
+              />,
+            ]
             : []),
           studentsById.get(item.studentId)?.fullName,
           ownerCode,
@@ -767,15 +767,15 @@ export default function App() {
       headings = [
         ...(sectionSelectable
           ? [
-              <input
-                key="chk-all"
-                type="checkbox"
-                className="row-checkbox"
-                aria-label="Chọn tất cả"
-                checked={allChecked}
-                onChange={() => toggleAllSelection(rowKeys)}
-              />,
-            ]
+            <input
+              key="chk-all"
+              type="checkbox"
+              className="row-checkbox"
+              aria-label="Chọn tất cả"
+              checked={allChecked}
+              onChange={() => toggleAllSelection(rowKeys)}
+            />,
+          ]
           : []),
         'Ngày',
         'Sinh viên',
@@ -787,15 +787,15 @@ export default function App() {
       rows = result.items.map((item) => [
         ...(sectionSelectable
           ? [
-              <input
-                key="chk"
-                type="checkbox"
-                className="row-checkbox"
-                aria-label={`Chọn giao dịch ${item.id}`}
-                checked={selectedIds.has(item.id)}
-                onChange={() => toggleRowSelection(item.id)}
-              />,
-            ]
+            <input
+              key="chk"
+              type="checkbox"
+              className="row-checkbox"
+              aria-label={`Chọn giao dịch ${item.id}`}
+              checked={selectedIds.has(item.id)}
+              onChange={() => toggleRowSelection(item.id)}
+            />,
+          ]
           : []),
         formatDate(item.createdAt),
         studentsById.get(item.studentId)?.fullName,

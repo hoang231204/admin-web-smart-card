@@ -71,10 +71,20 @@ export function hasPermission(user: AuthUser | null, permission: string): boolea
 }
 
 export async function fetchAdminMeApi(signal?: AbortSignal): Promise<AuthUser> {
-  const me = await requestBackend<AuthUser>('/api/v1/admin/auth/me', {
+  const raw = await requestBackend<
+    Partial<AuthUser> & { userId?: number | string }
+  >('/api/v1/admin/auth/me', {
     method: 'GET',
     signal,
   });
+  const saved = getAuthUser();
+  const me: AuthUser = {
+    id: Number(raw.id ?? raw.userId ?? saved?.id ?? 0),
+    username: raw.username ?? saved?.username ?? '',
+    role: raw.role ?? saved?.role ?? 'OPERATOR',
+    studentId: raw.studentId ?? saved?.studentId ?? null,
+    ...(Array.isArray(raw.permissions) ? { permissions: raw.permissions } : {}),
+  };
   const token = getAuthToken();
   if (token) {
     setAuthSession(token, me);
@@ -200,9 +210,9 @@ async function requestBackend<T>(
 
   const dataMessage =
     payload.data &&
-    typeof payload.data === 'object' &&
-    'message' in payload.data &&
-    typeof (payload.data as { message?: unknown }).message === 'string'
+      typeof payload.data === 'object' &&
+      'message' in payload.data &&
+      typeof (payload.data as { message?: unknown }).message === 'string'
       ? (payload.data as { message: string }).message
       : undefined;
 
@@ -852,28 +862,28 @@ export async function loadAdminDashboardData(
   const [studentsRes, cardsRes, walletsRes, txRes, apduLogsRes] = await Promise.all([
     hasPermission(user, 'student_view')
       ? requestBackend<BackendStudent[]>('/api/v1/admin/students', { signal }).catch(
-          ignoreForbidden<BackendStudent[]>([]),
-        )
+        ignoreForbidden<BackendStudent[]>([]),
+      )
       : Promise.resolve([] as BackendStudent[]),
     hasPermission(user, 'card_view')
       ? requestBackend<BackendCard[]>('/api/v1/admin/cards', { signal }).catch(
-          ignoreForbidden<BackendCard[]>([]),
-        )
+        ignoreForbidden<BackendCard[]>([]),
+      )
       : Promise.resolve([] as BackendCard[]),
     hasPermission(user, 'wallet_view')
       ? requestBackend<BackendWallet[]>('/api/v1/admin/wallets', { signal }).catch(
-          ignoreForbidden<BackendWallet[]>([]),
-        )
+        ignoreForbidden<BackendWallet[]>([]),
+      )
       : Promise.resolve([] as BackendWallet[]),
     hasPermission(user, 'transaction_view')
       ? requestBackend<{ items: BackendTransaction[] }>('/api/v1/admin/transactions?limit=100', {
-          signal,
-        }).catch(ignoreForbidden<{ items: BackendTransaction[] }>({ items: [] }))
+        signal,
+      }).catch(ignoreForbidden<{ items: BackendTransaction[] }>({ items: [] }))
       : Promise.resolve({ items: [] as BackendTransaction[] }),
     hasPermission(user, 'apdu_log_view')
       ? requestBackend<BackendApduLog[]>('/api/v1/admin/apdu-logs?limit=50', { signal }).catch(
-          ignoreForbidden<BackendApduLog[]>([]),
-        )
+        ignoreForbidden<BackendApduLog[]>([]),
+      )
       : Promise.resolve([] as BackendApduLog[]),
   ]);
 
@@ -966,18 +976,18 @@ export async function loadAdminDashboardData(
     syncedAt: new Date().toISOString(),
     users: user
       ? [
-          {
-            id: String(user.id),
-            email: `${user.username}@smartcard.local`,
-            fullName: user.username,
-            status: 'ACTIVE',
-            role: user.role,
-            permissions:
-              user.role === 'ADMIN'
-                ? ['STUDENTS_RW', 'CARDS_ISSUE', 'WALLETS_TOPUP', 'APDU_LOGS']
-                : ['ORDERS_CREATE', 'CARDS_SCAN', 'PAYMENTS'],
-          },
-        ]
+        {
+          id: String(user.id),
+          email: `${user.username}@smartcard.local`,
+          fullName: user.username,
+          status: 'ACTIVE',
+          role: user.role,
+          permissions:
+            user.role === 'ADMIN'
+              ? ['STUDENTS_RW', 'CARDS_ISSUE', 'WALLETS_TOPUP', 'APDU_LOGS']
+              : ['ORDERS_CREATE', 'CARDS_SCAN', 'PAYMENTS'],
+        },
+      ]
       : [],
     students,
     wallets,
