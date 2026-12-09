@@ -7,6 +7,7 @@ export type AdminSection =
   | 'students'
   | 'cards'
   | 'wallets'
+  | 'orders'
   | 'transactions'
   | 'security'
   | 'accounts'
@@ -104,6 +105,32 @@ export interface AuditEvent {
   action: string;
   createdAt: string;
   description: string;
+}
+
+export interface OrderItemRecord {
+  id: number;
+  orderCode: string;
+  staffId: number;
+  studentId: string | null;
+  totalAmount: number;
+  description: string | null;
+  status: 'PENDING' | 'PAID' | 'CANCELLED';
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ServerPageMeta {
+  total: number;
+  from: number;
+  to: number;
+  perPage: number;
+  currentPage: number;
+  lastPage: number;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  meta: ServerPageMeta;
 }
 
 export interface AdminDashboardData {

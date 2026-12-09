@@ -21,6 +21,8 @@ const STATUS_LABELS: Record<string, string> = {
   BLOCKED: 'Đã khóa',
   REVOKED: 'Đã thu hồi',
   COMPLETED: 'Hoàn tất',
+  PAID: 'Đã thanh toán',
+  CANCELLED: 'Đã hủy',
   TOP_UP: 'Nạp ví',
   PAYMENT: 'Thanh toán',
   FAILED: 'Thất bại',

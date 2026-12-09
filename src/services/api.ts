@@ -8,6 +8,8 @@ import type {
   AuthUser,
   Card,
   CardStatus,
+  OrderItemRecord,
+  PaginatedResult,
   Student,
   Transaction,
   Wallet,
@@ -190,6 +192,178 @@ async function requestBackend<T>(
   };
 
   return payload.data as T;
+}
+
+interface RawQueryPaginationResponse<T> {
+  [key: string]: unknown;
+  data?: T[];
+  total?: number;
+  from?: number;
+  to?: number;
+  per_page?: number;
+  current_page?: number;
+  last_page?: number;
+  success?: boolean;
+  error?: {
+    code?: string;
+    message?: string;
+    details?: unknown;
+  };
+  message?: string;
+}
+
+async function requestPaginatedBackend<T>(
+  path: string,
+  modelName: string,
+  signal?: AbortSignal,
+): Promise<PaginatedResult<T>> {
+  const token = getAuthToken();
+  if (!token) {
+    throw new BackendApiError(
+      401,
+      'UNAUTHORIZED',
+      'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+    );
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${BACKEND_BASE_URL}${path}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      cache: 'no-store',
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new BackendApiError(
+      503,
+      'BACKEND_UNAVAILABLE',
+      `Không kết nối được tới Backend API (${BACKEND_BASE_URL}). Hãy kiểm tra server đang chạy.`,
+    );
+  }
+
+  const rawText = await response.text();
+  let payload: RawQueryPaginationResponse<T> | null = null;
+  if (rawText) {
+    try {
+      payload = JSON.parse(rawText) as RawQueryPaginationResponse<T>;
+    } catch {
+      payload = null;
+    }
+  }
+
+  if (response.status === 401) {
+    clearAuthSession();
+  }
+
+  if (!response.ok || !payload || payload.success === false) {
+    const errCode = payload?.error?.code ?? `HTTP_${response.status}`;
+    const errMsg =
+      payload?.error?.message ??
+      payload?.message ??
+      `Backend request failed (${response.status})`;
+    throw new BackendApiError(response.status, errCode, errMsg, payload?.error?.details ?? null);
+  }
+
+  const namedList = Array.isArray(payload[modelName]) ? (payload[modelName] as T[]) : null;
+  const dataList = Array.isArray(payload.data) ? payload.data : null;
+  const items = namedList && namedList.length > 0 ? namedList : (dataList ?? namedList ?? []);
+
+  const total = Number(payload.total ?? items.length);
+  const perPage = Number(payload.per_page ?? Math.max(items.length, 1));
+  const currentPage = Number(payload.current_page ?? 1);
+  const lastPage = Number(payload.last_page ?? 1);
+  const from = Number(payload.from ?? (items.length > 0 ? 1 : 0));
+  const to = Number(payload.to ?? items.length);
+
+  return {
+    items,
+    meta: { total, from, to, perPage, currentPage, lastPage },
+  };
+}
+
+export async function listOrdersApi(
+  params: {
+    page?: number;
+    perPage?: number;
+    search?: string;
+    status?: string;
+    fromDate?: string;
+    toDate?: string;
+    sort?: string;
+  } = {},
+  signal?: AbortSignal,
+): Promise<PaginatedResult<OrderItemRecord>> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.perPage) qs.set('per_page', String(params.perPage));
+  if (params.search?.trim()) qs.set('search', params.search.trim());
+  if (params.status && params.status !== 'ALL') qs.set('status', params.status);
+  if (params.fromDate) qs.set('fromDate', params.fromDate);
+  if (params.toDate) qs.set('toDate', params.toDate);
+  if (params.sort && params.sort !== 'default') qs.set('sort', params.sort);
+
+  const query = qs.toString();
+  return requestPaginatedBackend<OrderItemRecord>(
+    `/api/v1/admin/orders${query ? `?${query}` : ''}`,
+    'orders',
+    signal,
+  );
+}
+
+export async function createOrderApi(payload: {
+  studentId?: string | null;
+  amount: number;
+  description?: string;
+}): Promise<OrderItemRecord> {
+  return requestBackend<OrderItemRecord>('/api/v1/admin/orders', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function listTransactionsPaginatedApi(
+  params: {
+    page?: number;
+    limit?: number;
+    txType?: string;
+    fromDate?: string;
+    toDate?: string;
+  } = {},
+  signal?: AbortSignal,
+): Promise<PaginatedResult<BackendTransaction>> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.txType && params.txType !== 'ALL') qs.set('txType', params.txType);
+  if (params.fromDate) qs.set('fromDate', params.fromDate);
+  if (params.toDate) qs.set('toDate', params.toDate);
+
+  const query = qs.toString();
+  const res = await requestBackend<{
+    items: BackendTransaction[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }>(`/api/v1/admin/transactions${query ? `?${query}` : ''}`, { signal });
+
+  const items = res.items ?? [];
+  const total = Number(res.pagination?.total ?? items.length);
+  const perPage = Number(res.pagination?.limit ?? 20);
+  const currentPage = Number(res.pagination?.page ?? 1);
+  const lastPage = Math.max(1, Number(res.pagination?.totalPages ?? 1));
+  const from = total === 0 ? 0 : (currentPage - 1) * perPage + 1;
+  const to = total === 0 ? 0 : Math.min(from + items.length - 1, total);
+
+  return {
+    items,
+    meta: { total, from, to, perPage, currentPage, lastPage },
+  };
 }
 
 export async function loginAdmin(

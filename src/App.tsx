@@ -48,6 +48,7 @@ import { RowActions } from './components/RowActions';
 import { StudentForm } from './components/StudentForm';
 import { AccountsPage } from './pages/AccountsPage';
 import { LoginPage } from './pages/LoginPage';
+import { OrdersPage } from './pages/OrdersPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { RolesPage } from './pages/RolesPage';
 
@@ -63,6 +64,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'students', label: 'Sinh viên', group: 'manage', icon: (p) => <StudentsIcon {...p} /> },
   { id: 'cards', label: 'Thẻ sinh viên', group: 'manage', icon: (p) => <CardIcon {...p} /> },
   { id: 'wallets', label: 'Ví sinh viên', group: 'manage', icon: (p) => <WalletIcon {...p} /> },
+  { id: 'orders', label: 'Đơn hàng', group: 'manage', icon: (p) => <TransactionsIcon {...p} /> },
   {
     id: 'transactions',
     label: 'Giao dịch',
@@ -144,7 +146,7 @@ export default function App() {
     event.preventDefault();
     const keyword = topSearch.trim();
     if (!keyword) return;
-    if (section === 'overview' || section === 'accounts' || section === 'roles') {
+    if (section === 'overview' || section === 'accounts' || section === 'roles' || section === 'orders') {
       setSection('students');
     }
     setQuery(keyword);
@@ -743,6 +745,8 @@ export default function App() {
             </div>
           ) : data && section === 'overview' ? (
             <OverviewPage data={data} studentsById={studentsById} />
+          ) : data && section === 'orders' ? (
+            <OrdersPage students={data.students} studentsById={studentsById} />
           ) : data && section === 'accounts' ? (
             <AccountsPage currentUser={authUser} />
           ) : data && section === 'roles' ? (
