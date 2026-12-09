@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { AdminRoleItem } from '../types/admin';
+import type { AdminRoleItem, AuthUser } from '../types/admin';
 import {
   BackendApiError,
   createRoleApi,
   deleteRoleApi,
   getRoleCreateMetaApi,
   getRolePermissionsApi,
+  hasPermission,
   notifyApiError,
   notifyApiSuccess,
   updateRoleApi,
@@ -14,7 +15,10 @@ import {
 import { formatDate } from '../utils/format';
 import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
 
-export function RolesPage() {
+export function RolesPage({ currentUser }: { currentUser: AuthUser | null }) {
+  const canCreate = hasPermission(currentUser, 'role_create');
+  const canEdit = hasPermission(currentUser, 'role_edit');
+  const canDelete = hasPermission(currentUser, 'role_delete');
   const [roles, setRoles] = useState<AdminRoleItem[]>([]);
   const [availablePermissions, setAvailablePermissions] = useState<string[]>([]);
   const [permDraft, setPermDraft] = useState<Record<number, Set<string>>>({});
@@ -199,9 +203,11 @@ export function RolesPage() {
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{roles.length} nhóm quyền</span>
-            <button type="button" className="primary-button" onClick={openCreate}>
-              + Thêm nhóm quyền
-            </button>
+            {canCreate && (
+              <button type="button" className="primary-button" onClick={openCreate}>
+                + Thêm nhóm quyền
+              </button>
+            )}
           </div>
         </div>
 
@@ -248,21 +254,26 @@ export function RolesPage() {
                         <td>{formatDate(r.createdAt)}</td>
                         <td>
                           <div style={{ display: 'flex', gap: 10 }}>
-                            <button
-                              type="button"
-                              className="row-action"
-                              onClick={() => openEdit(r)}
-                            >
-                              Sửa
-                            </button>
-                            <button
-                              type="button"
-                              className="row-action"
-                              style={{ color: '#e74a3b' }}
-                              onClick={() => void handleDelete(r)}
-                            >
-                              Xóa
-                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                className="row-action"
+                                onClick={() => openEdit(r)}
+                              >
+                                Sửa
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                className="row-action"
+                                style={{ color: '#e74a3b' }}
+                                onClick={() => void handleDelete(r)}
+                              >
+                                Xóa
+                              </button>
+                            )}
+                            {!canEdit && !canDelete && <span className="muted">—</span>}
                           </div>
                         </td>
                       </tr>
@@ -279,14 +290,16 @@ export function RolesPage() {
                     <h2>Ma trận phân quyền</h2>
                   </div>
                   <div className="panel-head-actions">
-                    <button
-                      type="button"
-                      className="primary-button"
-                      disabled={savingPerms}
-                      onClick={() => void handleSavePermissions()}
-                    >
-                      {savingPerms ? 'Đang lưu…' : 'Lưu phân quyền'}
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={savingPerms}
+                        onClick={() => void handleSavePermissions()}
+                      >
+                        {savingPerms ? 'Đang lưu…' : 'Lưu phân quyền'}
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="table-scroll">
@@ -310,6 +323,7 @@ export function RolesPage() {
                               <input
                                 type="checkbox"
                                 className="row-checkbox"
+                                disabled={!canEdit}
                                 checked={permDraft[r.id]?.has(perm) ?? false}
                                 onChange={() => togglePerm(r.id, perm)}
                               />

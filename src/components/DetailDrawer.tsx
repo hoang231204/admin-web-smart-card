@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import type { AdminDashboardData, AdminSection, AuditEvent } from '../types/admin';
+import type { AdminDashboardData, AdminSection, AuditEvent, AuthUser } from '../types/admin';
+import { hasPermission } from '../services/api';
 import {
   formatDate,
   formatDateTime,
@@ -17,6 +18,7 @@ export function DetailDrawer({
   data,
   section,
   id,
+  currentUser,
   onClose,
   onEdit,
   onCreateCard,
@@ -26,6 +28,7 @@ export function DetailDrawer({
   data: AdminDashboardData;
   section: AdminSection;
   id: string;
+  currentUser: AuthUser | null;
   onClose: () => void;
   onEdit: (id: string) => void;
   onCreateCard: (id: string) => void;
@@ -54,6 +57,8 @@ export function DetailDrawer({
       <StudentDetail
         student={student}
         data={data}
+        canEdit={hasPermission(currentUser, 'student_edit')}
+        canCreateCard={hasPermission(currentUser, 'card_create')}
         onEdit={onEdit}
         onCreateCard={onCreateCard}
         onOpenCard={onOpenCard}
@@ -62,7 +67,14 @@ export function DetailDrawer({
   } else if (section === 'cards' && card) {
     eyebrow = 'CHI TIẾT THẺ';
     title = card.cardNumber;
-    content = <CardDetail card={card} owner={owner} onCardUpdated={onUpdated} />;
+    content = (
+      <CardDetail
+        card={card}
+        owner={owner}
+        canEdit={hasPermission(currentUser, 'card_edit')}
+        onCardUpdated={onUpdated}
+      />
+    );
   } else if (section === 'wallets' && wallet) {
     eyebrow = 'CHI TIẾT VÍ SINH VIÊN';
     title = `Ví ${owner?.studentCode ?? wallet.studentId}`;
@@ -72,6 +84,7 @@ export function DetailDrawer({
         wallet={wallet}
         owner={owner}
         walletTxs={walletTxs}
+        canTopUp={hasPermission(currentUser, 'wallet_topup')}
         onTopUpDone={onUpdated}
       />
     );

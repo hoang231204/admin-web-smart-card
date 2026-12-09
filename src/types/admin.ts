@@ -18,6 +18,7 @@ export interface AuthUser {
   username: string;
   role: 'ADMIN' | 'OPERATOR' | 'STUDENT';
   studentId: string | null;
+  permissions?: string[];
 }
 
 export interface AdminAccount {

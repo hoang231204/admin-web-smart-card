@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { OrderItemRecord, ServerPageMeta, Student } from '../types/admin';
+import type { AuthUser, OrderItemRecord, ServerPageMeta, Student } from '../types/admin';
 import {
   BackendApiError,
   createOrderApi,
+  hasPermission,
   listOrdersApi,
   notifyApiError,
   notifyApiSuccess,
@@ -15,10 +16,13 @@ import { Pager } from '../components/Pager';
 export function OrdersPage({
   students,
   studentsById,
+  currentUser,
 }: {
   students: Student[];
   studentsById: Map<string, Student>;
+  currentUser: AuthUser | null;
 }) {
+  const canCreateOrder = hasPermission(currentUser, 'order_create');
   const [orders, setOrders] = useState<OrderItemRecord[]>([]);
   const [meta, setMeta] = useState<ServerPageMeta>({
     total: 0,
@@ -161,16 +165,18 @@ export function OrdersPage({
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{meta.total} bản ghi</span>
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => {
-                setFormError('');
-                setFormOpen(true);
-              }}
-            >
-              + Tạo đơn hàng
-            </button>
+            {canCreateOrder && (
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => {
+                  setFormError('');
+                  setFormOpen(true);
+                }}
+              >
+                + Tạo đơn hàng
+              </button>
+            )}
           </div>
         </div>
 

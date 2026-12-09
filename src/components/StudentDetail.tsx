@@ -16,12 +16,16 @@ const TAB_LABELS: { id: StudentTab; label: string }[] = [
 export function StudentDetail({
   student,
   data,
+  canEdit = true,
+  canCreateCard = true,
   onEdit,
   onCreateCard,
   onOpenCard,
 }: {
   student: Student;
   data: AdminDashboardData;
+  canEdit?: boolean;
+  canCreateCard?: boolean;
   onEdit: (id: string) => void;
   onCreateCard: (id: string) => void;
   onOpenCard: (cardId: string) => void;
@@ -97,27 +101,31 @@ export function StudentDetail({
             <dt>Ngày tạo</dt>
             <dd>{formatDate(student.createdAt)}</dd>
           </dl>
-          <div className="detail-actions">
-            <button type="button" className="primary-button" onClick={() => onEdit(student.id)}>
-              Sửa thông tin
-            </button>
-            {!cards.some((item) => item.isCurrent) && (
-              <button
-                type="button"
-                className="refresh"
-                onClick={() => onCreateCard(student.id)}
-              >
-                Tạo thẻ mới
-              </button>
-            )}
-          </div>
+          {(canEdit || (canCreateCard && !cards.some((item) => item.isCurrent))) && (
+            <div className="detail-actions">
+              {canEdit && (
+                <button type="button" className="primary-button" onClick={() => onEdit(student.id)}>
+                  Sửa thông tin
+                </button>
+              )}
+              {canCreateCard && !cards.some((item) => item.isCurrent) && (
+                <button
+                  type="button"
+                  className="refresh"
+                  onClick={() => onCreateCard(student.id)}
+                >
+                  Tạo thẻ mới
+                </button>
+              )}
+            </div>
+          )}
         </>
       )}
 
       {tab === 'cards' && (
         <>
-          <div className="detail-actions" style={{ marginTop: 14 }}>
-            {!cards.some((item) => item.isCurrent) && (
+          {canCreateCard && !cards.some((item) => item.isCurrent) && (
+            <div className="detail-actions" style={{ marginTop: 14 }}>
               <button
                 type="button"
                 className="primary-button"
@@ -125,8 +133,8 @@ export function StudentDetail({
               >
                 + Tạo thẻ cho sinh viên
               </button>
-            )}
-          </div>
+            </div>
+          )}
           {cards.length === 0 ? (
             <p className="muted">Sinh viên chưa có thẻ nào.</p>
           ) : (

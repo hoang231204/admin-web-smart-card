@@ -4,6 +4,8 @@ export function BulkActionBar({
   selectedCount,
   action,
   busy,
+  allowDelete = true,
+  allowLock = true,
   onActionChange,
   onApply,
   onClear,
@@ -11,10 +13,14 @@ export function BulkActionBar({
   selectedCount: number;
   action: BulkAction;
   busy: boolean;
+  allowDelete?: boolean;
+  allowLock?: boolean;
   onActionChange: (next: BulkAction) => void;
   onApply: () => void;
   onClear: () => void;
 }) {
+  if (!allowDelete && !allowLock) return null;
+
   return (
     <div className="bulk-bar">
       <div className="bulk-bar-left">
@@ -26,8 +32,8 @@ export function BulkActionBar({
           onChange={(e) => onActionChange(e.target.value as BulkAction)}
         >
           <option value="">-- Thao tác --</option>
-          <option value="DELETE">Xóa nhiều mục đã chọn</option>
-          <option value="LOCK">Khóa nhiều mục đã chọn</option>
+          {allowDelete && <option value="DELETE">Xóa nhiều mục đã chọn</option>}
+          {allowLock && <option value="LOCK">Khóa nhiều mục đã chọn</option>}
         </select>
         <button
           type="button"

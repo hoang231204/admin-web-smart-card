@@ -7,8 +7,10 @@ import {
   deleteStudentApi,
   deleteTransactionApi,
   deleteWalletApi,
+  fetchAdminMeApi,
   getAuthToken,
   getAuthUser,
+  hasPermission,
   loadAdminDashboardData,
   notifyApiError,
   notifyApiSuccess,
@@ -47,6 +49,7 @@ import { Pager } from './components/Pager';
 import { RowActions } from './components/RowActions';
 import { StudentForm } from './components/StudentForm';
 import { AccountsPage } from './pages/AccountsPage';
+import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -54,27 +57,97 @@ import { RolesPage } from './pages/RolesPage';
 
 interface NavItem {
   id: AdminSection;
+  path: string;
   label: string;
   group: 'main' | 'manage' | 'system';
+  requiredPermission?: string;
   icon: (props: { className?: string }) => ReactNode;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'overview', label: 'Dashboard', group: 'main', icon: (p) => <DashboardIcon {...p} /> },
-  { id: 'students', label: 'Sinh viên', group: 'manage', icon: (p) => <StudentsIcon {...p} /> },
-  { id: 'cards', label: 'Thẻ sinh viên', group: 'manage', icon: (p) => <CardIcon {...p} /> },
-  { id: 'wallets', label: 'Ví sinh viên', group: 'manage', icon: (p) => <WalletIcon {...p} /> },
-  { id: 'orders', label: 'Đơn hàng', group: 'manage', icon: (p) => <TransactionsIcon {...p} /> },
   {
-    id: 'transactions',
-    label: 'Giao dịch',
+    id: 'overview',
+    path: '/',
+    label: 'Dashboard',
+    group: 'main',
+    icon: (p) => <DashboardIcon {...p} />,
+  },
+  {
+    id: 'students',
+    path: '/students',
+    label: 'Sinh viên',
     group: 'manage',
+    requiredPermission: 'student_view',
+    icon: (p) => <StudentsIcon {...p} />,
+  },
+  {
+    id: 'cards',
+    path: '/cards',
+    label: 'Thẻ sinh viên',
+    group: 'manage',
+    requiredPermission: 'card_view',
+    icon: (p) => <CardIcon {...p} />,
+  },
+  {
+    id: 'wallets',
+    path: '/wallets',
+    label: 'Ví sinh viên',
+    group: 'manage',
+    requiredPermission: 'wallet_view',
+    icon: (p) => <WalletIcon {...p} />,
+  },
+  {
+    id: 'orders',
+    path: '/orders',
+    label: 'Đơn hàng',
+    group: 'manage',
+    requiredPermission: 'order_view',
     icon: (p) => <TransactionsIcon {...p} />,
   },
-  { id: 'security', label: 'Logs', group: 'system', icon: (p) => <ShieldIcon {...p} /> },
-  { id: 'accounts', label: 'Tài khoản', group: 'system', icon: (p) => <UserSolidIcon {...p} /> },
-  { id: 'roles', label: 'Phân quyền', group: 'system', icon: (p) => <ShieldIcon {...p} /> },
+  {
+    id: 'transactions',
+    path: '/transactions',
+    label: 'Giao dịch',
+    group: 'manage',
+    requiredPermission: 'transaction_view',
+    icon: (p) => <TransactionsIcon {...p} />,
+  },
+  {
+    id: 'security',
+    path: '/logs',
+    label: 'Logs',
+    group: 'system',
+    requiredPermission: 'apdu_log_view',
+    icon: (p) => <ShieldIcon {...p} />,
+  },
+  {
+    id: 'accounts',
+    path: '/accounts',
+    label: 'Tài khoản',
+    group: 'system',
+    requiredPermission: 'user_view',
+    icon: (p) => <UserSolidIcon {...p} />,
+  },
+  {
+    id: 'roles',
+    path: '/roles',
+    label: 'Phân quyền',
+    group: 'system',
+    requiredPermission: 'role_view',
+    icon: (p) => <ShieldIcon {...p} />,
+  },
 ];
+
+function getSectionFromPathname(pathname: string): AdminSection {
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  if (normalized === '/security') return 'security';
+  const matched = NAV_ITEMS.find((item) => item.path === normalized);
+  return matched ? matched.id : 'overview';
+}
+
+function getPathFromSection(section: AdminSection): string {
+  return NAV_ITEMS.find((item) => item.id === section)?.path ?? '/';
+}
 
 export default function App() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(() => {
@@ -82,7 +155,9 @@ export default function App() {
     const saved = getAuthUser();
     return token && saved ? saved : null;
   });
-  const [section, setSection] = useState<AdminSection>('overview');
+  const [section, setSection] = useState<AdminSection>(() =>
+    getSectionFromPathname(window.location.pathname),
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [topSearch, setTopSearch] = useState('');
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -104,16 +179,36 @@ export default function App() {
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
+  const authUserId = authUser?.id ?? null;
+
   useEffect(() => {
-    if (!authUser) {
+    if (!authUserId) {
       setLoading(false);
       return;
     }
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    loadAdminDashboardData(controller.signal)
-      .then(setData)
+    (async () => {
+      let effectiveUser = getAuthUser();
+      try {
+        effectiveUser = await fetchAdminMeApi(controller.signal);
+        if (!controller.signal.aborted) {
+          setAuthUser(effectiveUser);
+        }
+      } catch (meErr: unknown) {
+        if (controller.signal.aborted) return;
+        if (meErr instanceof BackendApiError && meErr.status === 401) {
+          setAuthUser(null);
+          return;
+        }
+      }
+      if (controller.signal.aborted) return;
+      const loaded = await loadAdminDashboardData(controller.signal, effectiveUser);
+      if (!controller.signal.aborted) {
+        setData(loaded);
+      }
+    })()
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
         if (reason instanceof BackendApiError && reason.status === 401) {
@@ -126,9 +221,32 @@ export default function App() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [authUser, refresh]);
+  }, [authUserId, refresh]);
+
+  const visibleNavItems = useMemo(
+    () =>
+      NAV_ITEMS.filter(
+        (item) => !item.requiredPermission || hasPermission(authUser, item.requiredPermission),
+      ),
+    [authUser],
+  );
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setSection(getSectionFromPathname(window.location.pathname));
+      setDetail('');
+      setSelectedIds(new Set());
+      setBulkAction('');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const changeSection = (next: AdminSection) => {
+    const nextPath = getPathFromSection(next);
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState(null, '', nextPath);
+    }
     setSection(next);
     setQuery('');
     setFilter('ALL');
@@ -147,7 +265,14 @@ export default function App() {
     const keyword = topSearch.trim();
     if (!keyword) return;
     if (section === 'overview' || section === 'accounts' || section === 'roles' || section === 'orders') {
-      setSection('students');
+      const searchableOrder: AdminSection[] = ['students', 'cards', 'wallets', 'transactions', 'security'];
+      const target = searchableOrder.find((sec) => visibleNavItems.some((item) => item.id === sec));
+      if (!target) return;
+      const targetPath = getPathFromSection(target);
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
+      setSection(target);
     }
     setQuery(keyword);
     setPage(1);
@@ -156,6 +281,10 @@ export default function App() {
 
   function handleLogout() {
     clearAuthSession();
+    if (window.location.pathname !== '/') {
+      window.history.pushState(null, '', '/');
+    }
+    setSection('overview');
     setAuthUser(null);
     setData(null);
     setDetail('');
@@ -322,7 +451,12 @@ export default function App() {
     });
   }
 
-  const title = NAV_ITEMS.find((item) => item.id === section)?.label ?? 'Dashboard';
+  const currentNavItem = NAV_ITEMS.find((item) => item.id === section);
+  const title = currentNavItem?.label ?? 'Dashboard';
+  const isSectionForbidden = Boolean(
+    currentNavItem?.requiredPermission &&
+      !hasPermission(authUser, currentNavItem.requiredPermission),
+  );
   const studentsById = useMemo(
     () => new Map(data?.students.map((item) => [item.id, item]) ?? []),
     [data],
@@ -353,6 +487,36 @@ export default function App() {
     );
   }
 
+  const canCreateStudent = hasPermission(authUser, 'student_create');
+  const canEditStudent = hasPermission(authUser, 'student_edit');
+  const canDeleteStudent = hasPermission(authUser, 'student_delete');
+  const canCreateCard = hasPermission(authUser, 'card_create');
+  const canEditCard = hasPermission(authUser, 'card_edit');
+  const canDeleteCard = hasPermission(authUser, 'card_delete');
+  const canEditWallet = hasPermission(authUser, 'wallet_edit');
+  const canDeleteWallet = hasPermission(authUser, 'wallet_delete');
+  const canDeleteTransaction = hasPermission(authUser, 'transaction_delete');
+
+  const sectionAllowLock =
+    section === 'students'
+      ? canEditStudent
+      : section === 'cards'
+        ? canEditCard
+        : section === 'wallets'
+          ? canEditWallet
+          : false;
+  const sectionAllowDelete =
+    section === 'students'
+      ? canDeleteStudent
+      : section === 'cards'
+        ? canDeleteCard
+        : section === 'wallets'
+          ? canDeleteWallet
+          : section === 'transactions'
+            ? canDeleteTransaction
+            : false;
+  const sectionSelectable = section !== 'security' && (sectionAllowLock || sectionAllowDelete);
+
   let rows: ReactNode[][] = [];
   let rowKeys: string[] = [];
   let headings: ReactNode[] = [];
@@ -381,14 +545,18 @@ export default function App() {
       rowKeys = result.items.map((item) => item.id);
       const allChecked = rowKeys.length > 0 && rowKeys.every((id) => selectedIds.has(id));
       headings = [
-        <input
-          key="chk-all"
-          type="checkbox"
-          className="row-checkbox"
-          aria-label="Chọn tất cả"
-          checked={allChecked}
-          onChange={() => toggleAllSelection(rowKeys)}
-        />,
+        ...(sectionSelectable
+          ? [
+              <input
+                key="chk-all"
+                type="checkbox"
+                className="row-checkbox"
+                aria-label="Chọn tất cả"
+                checked={allChecked}
+                onChange={() => toggleAllSelection(rowKeys)}
+              />,
+            ]
+          : []),
         'Mã SV',
         'Họ tên',
         'Email',
@@ -399,14 +567,18 @@ export default function App() {
         'Thao tác',
       ];
       rows = result.items.map((item) => [
-        <input
-          key="chk"
-          type="checkbox"
-          className="row-checkbox"
-          aria-label={`Chọn ${item.studentCode}`}
-          checked={selectedIds.has(item.id)}
-          onChange={() => toggleRowSelection(item.id)}
-        />,
+        ...(sectionSelectable
+          ? [
+              <input
+                key="chk"
+                type="checkbox"
+                className="row-checkbox"
+                aria-label={`Chọn ${item.studentCode}`}
+                checked={selectedIds.has(item.id)}
+                onChange={() => toggleRowSelection(item.id)}
+              />,
+            ]
+          : []),
         item.studentCode,
         item.fullName,
         item.email,
@@ -418,6 +590,9 @@ export default function App() {
           key="act"
           isLocked={item.status === 'SUSPENDED'}
           disabled={actionBusy}
+          showLock={canEditStudent}
+          showEdit={canEditStudent}
+          showDelete={canDeleteStudent}
           onDetail={() => setDetail(item.id)}
           onLock={() => void handleRowLock(item.id, item.studentCode, item.status)}
           onEdit={() => setFormStudent(item.id)}
@@ -446,14 +621,18 @@ export default function App() {
       rowKeys = result.items.map((item) => item.id);
       const allChecked = rowKeys.length > 0 && rowKeys.every((id) => selectedIds.has(id));
       headings = [
-        <input
-          key="chk-all"
-          type="checkbox"
-          className="row-checkbox"
-          aria-label="Chọn tất cả"
-          checked={allChecked}
-          onChange={() => toggleAllSelection(rowKeys)}
-        />,
+        ...(sectionSelectable
+          ? [
+              <input
+                key="chk-all"
+                type="checkbox"
+                className="row-checkbox"
+                aria-label="Chọn tất cả"
+                checked={allChecked}
+                onChange={() => toggleAllSelection(rowKeys)}
+              />,
+            ]
+          : []),
         'Số thẻ',
         'Mã sinh viên',
         'Sinh viên',
@@ -464,14 +643,18 @@ export default function App() {
       rows = result.items.map((item) => {
         const owner = item.studentId ? studentsById.get(item.studentId) : undefined;
         return [
-          <input
-            key="chk"
-            type="checkbox"
-            className="row-checkbox"
-            aria-label={`Chọn ${item.cardNumber}`}
-            checked={selectedIds.has(item.id)}
-            onChange={() => toggleRowSelection(item.id)}
-          />,
+          ...(sectionSelectable
+            ? [
+                <input
+                  key="chk"
+                  type="checkbox"
+                  className="row-checkbox"
+                  aria-label={`Chọn ${item.cardNumber}`}
+                  checked={selectedIds.has(item.id)}
+                  onChange={() => toggleRowSelection(item.id)}
+                />,
+              ]
+            : []),
           item.cardNumber,
           owner?.studentCode ?? item.studentId ?? '—',
           owner ? owner.fullName : 'Chưa gán sinh viên',
@@ -482,6 +665,9 @@ export default function App() {
             isLocked={item.status === 'BLOCKED'}
             disabled={actionBusy}
             disableLock={item.status === 'REVOKED'}
+            showLock={canEditCard}
+            showEdit={canEditCard}
+            showDelete={canDeleteCard}
             onDetail={() => setDetail(item.id)}
             onLock={() => void handleRowLock(item.id, item.cardNumber, item.status)}
             onEdit={() => setDetail(item.id)}
@@ -503,14 +689,18 @@ export default function App() {
       rowKeys = result.items.map((item) => item.id);
       const allChecked = rowKeys.length > 0 && rowKeys.every((id) => selectedIds.has(id));
       headings = [
-        <input
-          key="chk-all"
-          type="checkbox"
-          className="row-checkbox"
-          aria-label="Chọn tất cả"
-          checked={allChecked}
-          onChange={() => toggleAllSelection(rowKeys)}
-        />,
+        ...(sectionSelectable
+          ? [
+              <input
+                key="chk-all"
+                type="checkbox"
+                className="row-checkbox"
+                aria-label="Chọn tất cả"
+                checked={allChecked}
+                onChange={() => toggleAllSelection(rowKeys)}
+              />,
+            ]
+          : []),
         'Sinh viên',
         'Mã SV',
         'Số dư',
@@ -521,14 +711,18 @@ export default function App() {
       rows = result.items.map((item) => {
         const ownerCode = studentsById.get(item.studentId)?.studentCode ?? item.studentId;
         return [
-          <input
-            key="chk"
-            type="checkbox"
-            className="row-checkbox"
-            aria-label={`Chọn ví ${ownerCode}`}
-            checked={selectedIds.has(item.id)}
-            onChange={() => toggleRowSelection(item.id)}
-          />,
+          ...(sectionSelectable
+            ? [
+                <input
+                  key="chk"
+                  type="checkbox"
+                  className="row-checkbox"
+                  aria-label={`Chọn ví ${ownerCode}`}
+                  checked={selectedIds.has(item.id)}
+                  onChange={() => toggleRowSelection(item.id)}
+                />,
+              ]
+            : []),
           studentsById.get(item.studentId)?.fullName,
           ownerCode,
           formatMoney(item.balance),
@@ -538,6 +732,9 @@ export default function App() {
             key="act"
             isLocked={item.status === 'SUSPENDED'}
             disabled={actionBusy}
+            showLock={canEditWallet}
+            showEdit={canEditWallet}
+            showDelete={canDeleteWallet}
             onDetail={() => setDetail(item.id)}
             onLock={() => void handleRowLock(item.id, `ví ${ownerCode}`, item.status)}
             onEdit={() => setDetail(item.id)}
@@ -568,14 +765,18 @@ export default function App() {
       rowKeys = result.items.map((item) => item.id);
       const allChecked = rowKeys.length > 0 && rowKeys.every((id) => selectedIds.has(id));
       headings = [
-        <input
-          key="chk-all"
-          type="checkbox"
-          className="row-checkbox"
-          aria-label="Chọn tất cả"
-          checked={allChecked}
-          onChange={() => toggleAllSelection(rowKeys)}
-        />,
+        ...(sectionSelectable
+          ? [
+              <input
+                key="chk-all"
+                type="checkbox"
+                className="row-checkbox"
+                aria-label="Chọn tất cả"
+                checked={allChecked}
+                onChange={() => toggleAllSelection(rowKeys)}
+              />,
+            ]
+          : []),
         'Ngày',
         'Sinh viên',
         'Loại',
@@ -584,14 +785,18 @@ export default function App() {
         'Thao tác',
       ];
       rows = result.items.map((item) => [
-        <input
-          key="chk"
-          type="checkbox"
-          className="row-checkbox"
-          aria-label={`Chọn giao dịch ${item.id}`}
-          checked={selectedIds.has(item.id)}
-          onChange={() => toggleRowSelection(item.id)}
-        />,
+        ...(sectionSelectable
+          ? [
+              <input
+                key="chk"
+                type="checkbox"
+                className="row-checkbox"
+                aria-label={`Chọn giao dịch ${item.id}`}
+                checked={selectedIds.has(item.id)}
+                onChange={() => toggleRowSelection(item.id)}
+              />,
+            ]
+          : []),
         formatDate(item.createdAt),
         studentsById.get(item.studentId)?.fullName,
         <Badge key="t" value={item.type} />,
@@ -600,9 +805,10 @@ export default function App() {
         <RowActions
           key="act"
           disabled={actionBusy}
+          showLock={false}
+          showEdit={false}
+          showDelete={canDeleteTransaction}
           onDetail={() => setDetail(item.id)}
-          onLock={() => void handleRowLock(item.id, `giao dịch ${item.id}`)}
-          onEdit={() => setDetail(item.id)}
           onDelete={() => void handleRowDelete(item.id, `giao dịch ${item.id}`)}
         />,
       ]);
@@ -654,22 +860,27 @@ export default function App() {
     return getStatusLabel(item);
   };
 
+  const manageNavItems = visibleNavItems.filter((item) => item.group === 'manage');
+  const systemNavItems = visibleNavItems.filter((item) => item.group === 'system');
+
   const renderNavGroup = (group: NavItem['group']) =>
-    NAV_ITEMS.filter((item) => item.group === group).map((item) => (
-      <button
-        key={item.id}
-        type="button"
-        title={item.label}
-        className={`nav-item ${section === item.id ? 'selected' : ''}`}
-        onClick={() => changeSection(item.id)}
-        aria-current={section === item.id ? 'page' : undefined}
-      >
-        <span className="nav-icon" aria-hidden="true">
-          {item.icon({ className: 'nav-svg' })}
-        </span>
-        <span className="nav-label">{item.label}</span>
-      </button>
-    ));
+    visibleNavItems
+      .filter((item) => item.group === group)
+      .map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          title={item.label}
+          className={`nav-item ${section === item.id ? 'selected' : ''}`}
+          onClick={() => changeSection(item.id)}
+          aria-current={section === item.id ? 'page' : undefined}
+        >
+          <span className="nav-icon" aria-hidden="true">
+            {item.icon({ className: 'nav-svg' })}
+          </span>
+          <span className="nav-label">{item.label}</span>
+        </button>
+      ));
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
@@ -683,12 +894,20 @@ export default function App() {
         <hr className="sidebar-divider" />
         <nav className="nav-list" aria-label="Trang quản trị">
           {renderNavGroup('main')}
-          <hr className="sidebar-divider" />
-          <div className="side-caption">QUẢN LÝ</div>
-          {renderNavGroup('manage')}
-          <hr className="sidebar-divider" />
-          <div className="side-caption">HỆ THỐNG</div>
-          {renderNavGroup('system')}
+          {manageNavItems.length > 0 && (
+            <>
+              <hr className="sidebar-divider" />
+              <div className="side-caption">QUẢN LÝ</div>
+              {renderNavGroup('manage')}
+            </>
+          )}
+          {systemNavItems.length > 0 && (
+            <>
+              <hr className="sidebar-divider" />
+              <div className="side-caption">HỆ THỐNG</div>
+              {renderNavGroup('system')}
+            </>
+          )}
         </nav>
 
         <button
@@ -736,6 +955,12 @@ export default function App() {
             <div className="panel load-state" role="status">
               Đang tải dữ liệu…
             </div>
+          ) : isSectionForbidden ? (
+            <ForbiddenPage
+              sectionLabel={title}
+              requiredPermission={currentNavItem?.requiredPermission}
+              onBack={() => changeSection('overview')}
+            />
           ) : error ? (
             <div className="panel load-state error-state" role="alert">
               {error}{' '}
@@ -746,11 +971,11 @@ export default function App() {
           ) : data && section === 'overview' ? (
             <OverviewPage data={data} studentsById={studentsById} />
           ) : data && section === 'orders' ? (
-            <OrdersPage students={data.students} studentsById={studentsById} />
+            <OrdersPage students={data.students} studentsById={studentsById} currentUser={authUser} />
           ) : data && section === 'accounts' ? (
             <AccountsPage currentUser={authUser} />
           ) : data && section === 'roles' ? (
-            <RolesPage />
+            <RolesPage currentUser={authUser} />
           ) : data ? (
             <section className="panel table-panel">
               <div className="panel-head">
@@ -760,7 +985,7 @@ export default function App() {
                 </div>
                 <div className="panel-head-actions">
                   <span className="quiet-pill">{count} bản ghi</span>
-                  {section === 'students' && (
+                  {section === 'students' && canCreateStudent && (
                     <button
                       className="primary-button"
                       type="button"
@@ -769,7 +994,7 @@ export default function App() {
                       + Thêm sinh viên
                     </button>
                   )}
-                  {section === 'cards' && (
+                  {section === 'cards' && canCreateCard && (
                     <button
                       className="primary-button"
                       type="button"
@@ -876,11 +1101,13 @@ export default function App() {
                 )}
               </div>
 
-              {section !== 'security' && (
+              {sectionSelectable && (
                 <BulkActionBar
                   selectedCount={selectedIds.size}
                   action={bulkAction}
                   busy={actionBusy}
+                  allowDelete={sectionAllowDelete}
+                  allowLock={sectionAllowLock}
                   onActionChange={setBulkAction}
                   onApply={() => void handleBulkApply()}
                   onClear={() => setSelectedIds(new Set())}
@@ -891,8 +1118,8 @@ export default function App() {
                 headings={headings}
                 rows={rows}
                 rowKeys={rowKeys}
-                selectedIds={section !== 'security' ? selectedIds : undefined}
-                selectable={section !== 'security'}
+                selectedIds={sectionSelectable ? selectedIds : undefined}
+                selectable={sectionSelectable}
                 empty="Không có bản ghi phù hợp với bộ lọc."
               />
               <Pager page={page} pages={pages} total={count} onPage={setPage} />
@@ -909,6 +1136,7 @@ export default function App() {
           data={data}
           section={section}
           id={detail}
+          currentUser={authUser}
           onClose={() => setDetail('')}
           onEdit={(id) => {
             setDetail('');
@@ -919,7 +1147,7 @@ export default function App() {
             setShowCardForm(true);
           }}
           onOpenCard={(cardId) => {
-            setSection('cards');
+            changeSection('cards');
             setDetail(cardId);
           }}
           onUpdated={() => {

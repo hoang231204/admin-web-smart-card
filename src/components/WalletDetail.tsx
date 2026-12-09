@@ -8,11 +8,13 @@ export function WalletDetail({
   wallet,
   owner,
   walletTxs,
+  canTopUp = true,
   onTopUpDone,
 }: {
   wallet: Wallet;
   owner?: Student;
   walletTxs: Transaction[];
+  canTopUp?: boolean;
   onTopUpDone: (notice: string) => void;
 }) {
   const [amountInput, setAmountInput] = useState('50000');
@@ -66,29 +68,31 @@ export function WalletDetail({
         <dd className="mono">{wallet.id}</dd>
       </dl>
 
-      <form onSubmit={handleTopUp} className="student-form" style={{ marginTop: 14 }}>
-        <label>
-          Nạp tiền vào ví (VND)
-          <input
-            type="number"
-            min={1000}
-            step={1000}
-            required
-            value={amountInput}
-            onChange={(e) => setAmountInput(e.target.value)}
-          />
-        </label>
-        {err && (
-          <p className="form-error" role="alert">
-            {err}
-          </p>
-        )}
-        <div className="form-actions">
-          <button type="submit" className="primary-button" disabled={busy}>
-            {busy ? 'Đang nạp…' : 'Nạp ví qua Backend'}
-          </button>
-        </div>
-      </form>
+      {canTopUp && (
+        <form onSubmit={handleTopUp} className="student-form" style={{ marginTop: 14 }}>
+          <label>
+            Nạp tiền vào ví (VND)
+            <input
+              type="number"
+              min={1000}
+              step={1000}
+              required
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value)}
+            />
+          </label>
+          {err && (
+            <p className="form-error" role="alert">
+              {err}
+            </p>
+          )}
+          <div className="form-actions">
+            <button type="submit" className="primary-button" disabled={busy}>
+              {busy ? 'Đang nạp…' : 'Nạp ví qua Backend'}
+            </button>
+          </div>
+        </form>
+      )}
 
       <h3 style={{ marginTop: 18 }}>Giao dịch gần đây ({walletTxs.length})</h3>
       {walletTxs.length === 0 ? (

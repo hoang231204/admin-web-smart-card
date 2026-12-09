@@ -62,6 +62,26 @@ export function clearAuthSession(): void {
   window.localStorage.removeItem(USER_STORAGE_KEY);
 }
 
+export function hasPermission(user: AuthUser | null, permission: string): boolean {
+  if (!user) return false;
+  if (Array.isArray(user.permissions)) {
+    return user.permissions.includes(permission);
+  }
+  return user.role === 'ADMIN';
+}
+
+export async function fetchAdminMeApi(signal?: AbortSignal): Promise<AuthUser> {
+  const me = await requestBackend<AuthUser>('/api/v1/admin/auth/me', {
+    method: 'GET',
+    signal,
+  });
+  const token = getAuthToken();
+  if (token) {
+    setAuthSession(token, me);
+  }
+  return me;
+}
+
 interface BackendEnvelope<T> {
   success: boolean;
   status?: number | string;
@@ -817,18 +837,42 @@ function mapCardStatus(status: BackendCard['cardStatus']): CardStatus {
   return status;
 }
 
-export async function loadAdminDashboardData(signal?: AbortSignal): Promise<AdminDashboardData> {
-  const user = getAuthUser();
+export async function loadAdminDashboardData(
+  signal?: AbortSignal,
+  currentUser?: AuthUser | null,
+): Promise<AdminDashboardData> {
+  const user = currentUser ?? getAuthUser();
+  const ignoreForbidden = <T>(fallback: T) => (err: unknown): T => {
+    if (err instanceof BackendApiError && err.status === 403) {
+      return fallback;
+    }
+    throw err;
+  };
+
   const [studentsRes, cardsRes, walletsRes, txRes, apduLogsRes] = await Promise.all([
-    requestBackend<BackendStudent[]>('/api/v1/admin/students', { signal }),
-    requestBackend<BackendCard[]>('/api/v1/admin/cards', { signal }),
-    requestBackend<BackendWallet[]>('/api/v1/admin/wallets', { signal }),
-    requestBackend<{ items: BackendTransaction[] }>('/api/v1/admin/transactions?limit=100', {
-      signal,
-    }),
-    user?.role === 'ADMIN'
+    hasPermission(user, 'student_view')
+      ? requestBackend<BackendStudent[]>('/api/v1/admin/students', { signal }).catch(
+          ignoreForbidden<BackendStudent[]>([]),
+        )
+      : Promise.resolve([] as BackendStudent[]),
+    hasPermission(user, 'card_view')
+      ? requestBackend<BackendCard[]>('/api/v1/admin/cards', { signal }).catch(
+          ignoreForbidden<BackendCard[]>([]),
+        )
+      : Promise.resolve([] as BackendCard[]),
+    hasPermission(user, 'wallet_view')
+      ? requestBackend<BackendWallet[]>('/api/v1/admin/wallets', { signal }).catch(
+          ignoreForbidden<BackendWallet[]>([]),
+        )
+      : Promise.resolve([] as BackendWallet[]),
+    hasPermission(user, 'transaction_view')
+      ? requestBackend<{ items: BackendTransaction[] }>('/api/v1/admin/transactions?limit=100', {
+          signal,
+        }).catch(ignoreForbidden<{ items: BackendTransaction[] }>({ items: [] }))
+      : Promise.resolve({ items: [] as BackendTransaction[] }),
+    hasPermission(user, 'apdu_log_view')
       ? requestBackend<BackendApduLog[]>('/api/v1/admin/apdu-logs?limit=50', { signal }).catch(
-          () => [] as BackendApduLog[],
+          ignoreForbidden<BackendApduLog[]>([]),
         )
       : Promise.resolve([] as BackendApduLog[]),
   ]);

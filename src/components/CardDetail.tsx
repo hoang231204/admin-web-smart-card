@@ -18,10 +18,12 @@ const REACTIVATE_REASONS = [
 export function CardDetail({
   card,
   owner,
+  canEdit = true,
   onCardUpdated,
 }: {
   card: Card;
   owner?: Student;
+  canEdit?: boolean;
   onCardUpdated: (notice: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -88,7 +90,7 @@ export function CardDetail({
         </p>
       )}
 
-      {card.status === 'BLOCKED' && (
+      {canEdit && card.status === 'BLOCKED' && (
         <div className="detail-actions">
           <button
             className="refresh"

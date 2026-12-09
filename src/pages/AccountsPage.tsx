@@ -4,6 +4,7 @@ import {
   BackendApiError,
   createAdminAccountApi,
   deleteAdminAccountApi,
+  hasPermission,
   listAdminAccountsApi,
   notifyApiError,
   notifyApiSuccess,
@@ -23,6 +24,10 @@ export function AccountsPage({
 }: {
   currentUser: AuthUser;
 }) {
+  const canCreate = hasPermission(currentUser, 'user_create');
+  const canEdit = hasPermission(currentUser, 'user_edit');
+  const canDelete = hasPermission(currentUser, 'user_delete');
+  const canBulk = canEdit || canDelete;
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [apiUnsupported, setApiUnsupported] = useState(false);
@@ -318,14 +323,18 @@ export function AccountsPage({
     const isSelf = acc.id === currentUser.id;
     const key = String(acc.id);
     return [
-      <input
-        key="chk"
-        type="checkbox"
-        className="row-checkbox"
-        aria-label={`Chọn tài khoản ${acc.username}`}
-        checked={selectedIds.has(key)}
-        onChange={() => toggleRow(key)}
-      />,
+      ...(canBulk
+        ? [
+            <input
+              key="chk"
+              type="checkbox"
+              className="row-checkbox"
+              aria-label={`Chọn tài khoản ${acc.username}`}
+              checked={selectedIds.has(key)}
+              onChange={() => toggleRow(key)}
+            />,
+          ]
+        : []),
       <span className="mono" key="id">
         #{acc.id}
       </span>,
@@ -346,6 +355,9 @@ export function AccountsPage({
         disabled={apiUnsupported || busyId === acc.id || bulkBusy}
         disableLock={isSelf}
         disableDelete={isSelf}
+        showLock={canEdit}
+        showEdit={canEdit}
+        showDelete={canDelete}
         onDetail={() => setDetailAccount(acc)}
         onLock={() => void handleToggleStatus(acc)}
         onEdit={() => openEdit(acc)}
@@ -364,14 +376,16 @@ export function AccountsPage({
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{filtered.length} tài khoản</span>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={apiUnsupported}
-              onClick={openCreate}
-            >
-              + Thêm tài khoản
-            </button>
+            {canCreate && (
+              <button
+                type="button"
+                className="primary-button"
+                disabled={apiUnsupported}
+                onClick={openCreate}
+              >
+                + Thêm tài khoản
+              </button>
+            )}
           </div>
         </div>
 
@@ -419,6 +433,8 @@ export function AccountsPage({
           selectedCount={selectedIds.size}
           action={bulkAction}
           busy={bulkBusy || apiUnsupported}
+          allowDelete={canDelete}
+          allowLock={canEdit}
           onActionChange={setBulkAction}
           onApply={() => void handleBulkApply()}
           onClear={() => setSelectedIds(new Set())}
@@ -431,14 +447,18 @@ export function AccountsPage({
         ) : (
           <DataTable
             headings={[
-              <input
-                key="chk-all"
-                type="checkbox"
-                className="row-checkbox"
-                aria-label="Chọn tất cả"
-                checked={allChecked}
-                onChange={() => toggleAll(rowKeys)}
-              />,
+              ...(canBulk
+                ? [
+                    <input
+                      key="chk-all"
+                      type="checkbox"
+                      className="row-checkbox"
+                      aria-label="Chọn tất cả"
+                      checked={allChecked}
+                      onChange={() => toggleAll(rowKeys)}
+                    />,
+                  ]
+                : []),
               'ID',
               'Tên đăng nhập',
               'Vai trò',
@@ -448,8 +468,8 @@ export function AccountsPage({
             ]}
             rows={rows}
             rowKeys={rowKeys}
-            selectedIds={selectedIds}
-            selectable
+            selectedIds={canBulk ? selectedIds : undefined}
+            selectable={canBulk}
             empty="Không có tài khoản nào phù hợp."
           />
         )}
@@ -488,16 +508,18 @@ export function AccountsPage({
               <dt>Ngày tạo</dt>
               <dd>{formatDate(detailAccount.createdAt)}</dd>
             </dl>
-            <div className="detail-actions">
-              <button
-                type="button"
-                className="primary-button"
-                disabled={apiUnsupported}
-                onClick={() => openEdit(detailAccount)}
-              >
-                Sửa tài khoản
-              </button>
-            </div>
+            {canEdit && (
+              <div className="detail-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={apiUnsupported}
+                  onClick={() => openEdit(detailAccount)}
+                >
+                  Sửa tài khoản
+                </button>
+              </div>
+            )}
           </aside>
         </div>
       )}
