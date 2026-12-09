@@ -2,6 +2,7 @@ import { DEFAULT_APPLET_AID, validateJavaCardAid } from '../utils/aid-validation
 import type {
   AdminAccount,
   AdminDashboardData,
+  AdminRoleItem,
   AuditEvent,
   AuthUser,
   Card,
@@ -126,7 +127,7 @@ async function requestBackend<T>(
     clearAuthSession();
   }
 
-  if (!response.ok || !payload || payload.success !== true || payload.data === undefined) {
+  if (!response.ok || !payload || payload.success !== true) {
     const errCode = payload?.error?.code ?? `HTTP_${response.status}`;
     const errMsg =
       payload?.error?.message ??
@@ -135,7 +136,7 @@ async function requestBackend<T>(
     throw new BackendApiError(response.status, errCode, errMsg, payload?.error?.details ?? null);
   }
 
-  return payload.data;
+  return payload.data as T;
 }
 
 export async function loginAdmin(
@@ -143,14 +144,14 @@ export async function loginAdmin(
   password: string,
 ): Promise<{ accessToken: string; user: AuthUser }> {
   const data = await requestBackend<{ accessToken: string; user: AuthUser }>(
-    '/api/v1/auth/login',
+    '/api/v1/admin/auth/login',
     {
       method: 'POST',
       auth: false,
       body: { username: username.trim(), password },
     },
   );
-  if (data.user.role !== 'ADMIN' && data.user.role !== 'CANTEEN_STAFF') {
+  if (data.user.role !== 'ADMIN' && data.user.role !== 'OPERATOR') {
     throw new BackendApiError(
       403,
       'FORBIDDEN',
@@ -168,7 +169,7 @@ export async function listAdminAccountsApi(): Promise<AdminAccount[]> {
 export async function createAdminAccountApi(payload: {
   username: string;
   password: string;
-  role: 'ADMIN' | 'CANTEEN_STAFF';
+  role: 'ADMIN' | 'OPERATOR';
 }): Promise<AdminAccount> {
   return requestBackend<AdminAccount>('/api/v1/admin/users', {
     method: 'POST',
@@ -179,7 +180,7 @@ export async function createAdminAccountApi(payload: {
 export async function updateAdminAccountApi(
   id: number,
   payload: {
-    role: 'ADMIN' | 'CANTEEN_STAFF';
+    role: 'ADMIN' | 'OPERATOR';
     password?: string;
   },
 ): Promise<AdminAccount> {
@@ -205,48 +206,118 @@ export async function deleteAdminAccountApi(id: number): Promise<{ deleted: bool
   });
 }
 
+export async function listRolesApi(): Promise<AdminRoleItem[]> {
+  return requestBackend<AdminRoleItem[]>('/api/v1/admin/roles', { method: 'GET' });
+}
+
+export async function getRoleCreateMetaApi(): Promise<{ availablePermissions: string[] }> {
+  return requestBackend<{ availablePermissions: string[] }>('/api/v1/admin/roles/create', {
+    method: 'GET',
+  });
+}
+
+export async function createRoleApi(payload: {
+  title: string;
+  description?: string;
+  permissions?: string[];
+}): Promise<AdminRoleItem> {
+  return requestBackend<AdminRoleItem>('/api/v1/admin/roles/create', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateRoleApi(
+  id: number,
+  payload: { title?: string; description?: string },
+): Promise<AdminRoleItem> {
+  return requestBackend<AdminRoleItem>(`/api/v1/admin/roles/edit/${id}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export async function deleteRoleApi(id: number): Promise<{ id: number; deleted: boolean }> {
+  return requestBackend<{ id: number; deleted: boolean }>(`/api/v1/admin/roles/delete/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getRolePermissionsApi(): Promise<AdminRoleItem[]> {
+  return requestBackend<AdminRoleItem[]>('/api/v1/admin/roles/permissions', {
+    method: 'GET',
+  });
+}
+
+export async function updateRolePermissionsApi(
+  permissions: Array<{ id: number; permissions: string[] }>,
+): Promise<void> {
+  await requestBackend<void>('/api/v1/admin/roles/permissions', {
+    method: 'PATCH',
+    body: { permissions },
+  });
+}
+
 export async function updateStudentStatusApi(
   studentId: string,
   status: 'ACTIVE' | 'SUSPENDED',
 ): Promise<BackendStudent> {
-  return requestBackend<BackendStudent>(`/api/v1/students/${encodeURIComponent(studentId)}/status`, {
-    method: 'PATCH',
-    body: { status },
-  });
+  return requestBackend<BackendStudent>(
+    `/api/v1/admin/students/${encodeURIComponent(studentId)}/status`,
+    {
+      method: 'PATCH',
+      body: { status },
+    },
+  );
 }
 
 export async function deleteStudentApi(studentId: string): Promise<{ deleted: boolean }> {
-  return requestBackend<{ deleted: boolean }>(`/api/v1/students/${encodeURIComponent(studentId)}`, {
-    method: 'DELETE',
-  });
+  return requestBackend<{ deleted: boolean }>(
+    `/api/v1/admin/students/${encodeURIComponent(studentId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export async function deleteCardApi(cardId: string): Promise<{ deleted: boolean }> {
-  return requestBackend<{ deleted: boolean }>(`/api/v1/cards/${encodeURIComponent(cardId)}`, {
-    method: 'DELETE',
-  });
+  return requestBackend<{ deleted: boolean }>(
+    `/api/v1/admin/cards/${encodeURIComponent(cardId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export async function updateWalletStatusApi(
   walletId: string,
   status: 'ACTIVE' | 'SUSPENDED',
 ): Promise<BackendWallet> {
-  return requestBackend<BackendWallet>(`/api/v1/wallets/${encodeURIComponent(walletId)}/status`, {
-    method: 'PATCH',
-    body: { status },
-  });
+  return requestBackend<BackendWallet>(
+    `/api/v1/admin/wallets/${encodeURIComponent(walletId)}/status`,
+    {
+      method: 'PATCH',
+      body: { status },
+    },
+  );
 }
 
 export async function deleteWalletApi(walletId: string): Promise<{ deleted: boolean }> {
-  return requestBackend<{ deleted: boolean }>(`/api/v1/wallets/${encodeURIComponent(walletId)}`, {
-    method: 'DELETE',
-  });
+  return requestBackend<{ deleted: boolean }>(
+    `/api/v1/admin/wallets/${encodeURIComponent(walletId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export async function deleteTransactionApi(txId: string): Promise<{ deleted: boolean }> {
-  return requestBackend<{ deleted: boolean }>(`/api/v1/transactions/${encodeURIComponent(txId)}`, {
-    method: 'DELETE',
-  });
+  return requestBackend<{ deleted: boolean }>(
+    `/api/v1/admin/transactions/${encodeURIComponent(txId)}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }
 
 export async function deleteAuditLogApi(logId: string): Promise<{ deleted: boolean }> {
@@ -336,7 +407,7 @@ export async function createStudentApi(payload: {
   className: string;
   academicYear: string;
 }): Promise<BackendStudent> {
-  return requestBackend<BackendStudent>('/api/v1/students', {
+  return requestBackend<BackendStudent>('/api/v1/admin/students', {
     method: 'POST',
     body: {
       studentId: payload.studentCode,
@@ -356,7 +427,7 @@ export async function updateStudentApi(
     academicYear: string;
   },
 ): Promise<BackendStudent> {
-  return requestBackend<BackendStudent>(`/api/v1/students/${encodeURIComponent(studentId)}`, {
+  return requestBackend<BackendStudent>(`/api/v1/admin/students/${encodeURIComponent(studentId)}`, {
     method: 'PUT',
     body: payload,
   });
@@ -367,7 +438,7 @@ export async function issueCardApi(payload: {
   initialPin: string;
   appletAid?: string;
 }): Promise<BackendCard> {
-  return requestBackend<BackendCard>('/api/v1/cards/issue', {
+  return requestBackend<BackendCard>('/api/v1/admin/cards/issue', {
     method: 'POST',
     body: payload,
   });
@@ -377,7 +448,7 @@ export async function updateCardStatusApi(
   cardId: string,
   action: 'SUSPEND' | 'REACTIVATE' | 'REVOKE',
 ): Promise<BackendCard> {
-  return requestBackend<BackendCard>(`/api/v1/cards/${encodeURIComponent(cardId)}/status`, {
+  return requestBackend<BackendCard>(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/status`, {
     method: 'PATCH',
     body: { action },
   });
@@ -403,7 +474,7 @@ export async function scanCardApi(cardId: string): Promise<{
     profileInitialized: boolean;
   };
 }> {
-  return requestBackend(`/api/v1/cards/${encodeURIComponent(cardId)}/scan`, {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/scan`, {
     method: 'POST',
   });
 }
@@ -417,7 +488,7 @@ export async function verifyCardPinApi(
   attemptsRemaining: number;
   pinBlocked: boolean;
 }> {
-  return requestBackend(`/api/v1/cards/${encodeURIComponent(cardId)}/verify-pin`, {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/verify-pin`, {
     method: 'POST',
     body: { pin },
   });
@@ -430,7 +501,7 @@ export async function getCardPinStatusApi(cardId: string): Promise<{
   attemptsRemaining: number;
   pinBlocked: boolean;
 }> {
-  return requestBackend(`/api/v1/cards/${encodeURIComponent(cardId)}/pin-status`, {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/pin-status`, {
     method: 'GET',
   });
 }
@@ -445,7 +516,7 @@ export async function resetCardApi(
   simulatorStatus: string;
   resetAt: string;
 }> {
-  return requestBackend(`/api/v1/cards/${encodeURIComponent(cardId)}/reset`, {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/reset`, {
     method: 'POST',
     body: { mode },
   });
@@ -457,7 +528,7 @@ export async function terminateCardSessionApi(cardId: string): Promise<{
   simulatorStatus: string;
   terminatedAt: string;
 }> {
-  return requestBackend(`/api/v1/cards/${encodeURIComponent(cardId)}/session`, {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/session`, {
     method: 'DELETE',
   });
 }
@@ -487,10 +558,12 @@ function mapCardStatus(status: BackendCard['cardStatus']): CardStatus {
 export async function loadAdminDashboardData(signal?: AbortSignal): Promise<AdminDashboardData> {
   const user = getAuthUser();
   const [studentsRes, cardsRes, walletsRes, txRes, apduLogsRes] = await Promise.all([
-    requestBackend<BackendStudent[]>('/api/v1/students', { signal }),
-    requestBackend<BackendCard[]>('/api/v1/cards', { signal }),
-    requestBackend<BackendWallet[]>('/api/v1/wallets', { signal }),
-    requestBackend<{ items: BackendTransaction[] }>('/api/v1/transactions?limit=100', { signal }),
+    requestBackend<BackendStudent[]>('/api/v1/admin/students', { signal }),
+    requestBackend<BackendCard[]>('/api/v1/admin/cards', { signal }),
+    requestBackend<BackendWallet[]>('/api/v1/admin/wallets', { signal }),
+    requestBackend<{ items: BackendTransaction[] }>('/api/v1/admin/transactions?limit=100', {
+      signal,
+    }),
     user?.role === 'ADMIN'
       ? requestBackend<BackendApduLog[]>('/api/v1/admin/apdu-logs?limit=50', { signal }).catch(
           () => [] as BackendApduLog[],

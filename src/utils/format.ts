@@ -28,7 +28,7 @@ const STATUS_LABELS: Record<string, string> = {
   MEDIUM: 'Trung bình',
   INFO: 'Thông tin',
   ADMIN: 'Quản trị viên',
-  CANTEEN_STAFF: 'Nhân viên căn tin',
+  OPERATOR: 'Vận hành',
   LOCKED: 'Đã khóa',
 };
 

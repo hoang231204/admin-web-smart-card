@@ -9,21 +9,33 @@ export type AdminSection =
   | 'wallets'
   | 'transactions'
   | 'security'
-  | 'accounts';
+  | 'accounts'
+  | 'roles';
 
 export interface AuthUser {
   id: number;
   username: string;
-  role: 'ADMIN' | 'CANTEEN_STAFF' | 'STUDENT';
+  role: 'ADMIN' | 'OPERATOR' | 'STUDENT';
   studentId: string | null;
 }
 
 export interface AdminAccount {
   id: number;
   username: string;
-  role: 'ADMIN' | 'CANTEEN_STAFF';
+  role: 'ADMIN' | 'OPERATOR';
   isActive: boolean;
   createdAt: string;
+}
+
+export interface AdminRoleItem {
+  id: number;
+  title: string;
+  description: string;
+  permissions: string[];
+  countPermissions: number;
+  deleted: boolean;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface AdminUser {

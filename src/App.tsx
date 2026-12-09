@@ -44,6 +44,7 @@ import { StudentForm } from './components/StudentForm';
 import { AccountsPage } from './pages/AccountsPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { RolesPage } from './pages/RolesPage';
 
 interface NavItem {
   id: AdminSection;
@@ -65,6 +66,7 @@ const NAV_ITEMS: NavItem[] = [
   },
   { id: 'security', label: 'Logs', group: 'system', icon: (p) => <ShieldIcon {...p} /> },
   { id: 'accounts', label: 'Tài khoản', group: 'system', icon: (p) => <UserSolidIcon {...p} /> },
+  { id: 'roles', label: 'Phân quyền', group: 'system', icon: (p) => <ShieldIcon {...p} /> },
 ];
 
 export default function App() {
@@ -137,7 +139,7 @@ export default function App() {
     event.preventDefault();
     const keyword = topSearch.trim();
     if (!keyword) return;
-    if (section === 'overview' || section === 'accounts') {
+    if (section === 'overview' || section === 'accounts' || section === 'roles') {
       setSection('students');
     }
     setQuery(keyword);
@@ -644,10 +646,8 @@ export default function App() {
     <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <aside className="sidebar" aria-label="Điều hướng quản trị">
         <div className="brand">
-          <div className="brand-mark">S</div>
           <div className="brand-text">
-            <strong>SSC ADMIN</strong>
-            <span>SMART CARD</span>
+            <strong>SMART CARD</strong>
           </div>
         </div>
 
@@ -727,6 +727,8 @@ export default function App() {
             <OverviewPage data={data} studentsById={studentsById} />
           ) : data && section === 'accounts' ? (
             <AccountsPage currentUser={authUser} onNotice={setNotice} />
+          ) : data && section === 'roles' ? (
+            <RolesPage onNotice={setNotice} />
           ) : data ? (
             <section className="panel table-panel">
               <div className="panel-head">

@@ -41,7 +41,7 @@ export function AccountsPage({
   const [editing, setEditing] = useState<AdminAccount | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'ADMIN' | 'CANTEEN_STAFF'>('ADMIN');
+  const [role, setRole] = useState<'ADMIN' | 'OPERATOR'>('ADMIN');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -65,7 +65,7 @@ export function AccountsPage({
             {
               id: currentUser.id,
               username: currentUser.username,
-              role: currentUser.role === 'CANTEEN_STAFF' ? 'CANTEEN_STAFF' : 'ADMIN',
+              role: currentUser.role === 'OPERATOR' ? 'OPERATOR' : 'ADMIN',
               isActive: true,
               createdAt: new Date().toISOString(),
             },
@@ -365,7 +365,7 @@ export function AccountsPage({
             <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
               <option value="ALL">Tất cả vai trò</option>
               <option value="ADMIN">Quản trị viên</option>
-              <option value="CANTEEN_STAFF">Nhân viên căn tin</option>
+              <option value="OPERATOR">Vận hành (OPERATOR)</option>
             </select>
           </label>
           <label className="filter-label">
@@ -520,10 +520,10 @@ export function AccountsPage({
                 Vai trò
                 <select
                   value={role}
-                  onChange={(e) => setRole(e.target.value as 'ADMIN' | 'CANTEEN_STAFF')}
+                  onChange={(e) => setRole(e.target.value as 'ADMIN' | 'OPERATOR')}
                 >
                   <option value="ADMIN">Quản trị viên (ADMIN)</option>
-                  <option value="CANTEEN_STAFF">Nhân viên căn tin (CANTEEN_STAFF)</option>
+                  <option value="OPERATOR">Vận hành (OPERATOR)</option>
                 </select>
               </label>
 
