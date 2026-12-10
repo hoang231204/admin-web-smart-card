@@ -1,19 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import type { Card, Student } from '../types/admin';
 import {
-  BackendApiError,
   issueCardApi,
   notifyApiError,
   notifyApiSuccess,
-  retryProvisionCardApi,
 } from '../services/api';
-
-interface FailedProvisionState {
-  cardId: string;
-  cardNumber?: string;
-  appletAid?: string;
-  failedStep?: string;
-}
+import { pushToast } from '../utils/toast';
 
 export function CardForm({
   students,
@@ -31,37 +23,21 @@ export function CardForm({
   );
   const [studentId, setStudentId] = useState(eligibleStudents[0]?.id ?? '');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [failedProvision, setFailedProvision] = useState<FailedProvisionState | null>(null);
 
   const selectedStudent = eligibleStudents.find((s) => s.id === studentId);
-
-  function extractFailedProvision(reason: unknown): FailedProvisionState | null {
-    if (reason instanceof BackendApiError && reason.details && typeof reason.details === 'object') {
-      const details = reason.details as Record<string, unknown>;
-      if (typeof details.cardId === 'string' && details.cardId) {
-        return {
-          cardId: details.cardId,
-          cardNumber: typeof details.cardNumber === 'string' ? details.cardNumber : undefined,
-          appletAid: typeof details.appletAid === 'string' ? details.appletAid : undefined,
-          failedStep: typeof details.failedStep === 'string' ? details.failedStep : undefined,
-        };
-      }
-    }
-    return null;
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
     if (!selectedStudent) {
-      setError('Vui lòng chọn sinh viên cần phát hành thẻ.');
+      pushToast({
+        type: 'error',
+        message: 'Vui lòng chọn sinh viên cần phát hành thẻ.',
+      });
       return;
     }
 
     setSaving(true);
-    setError('');
-    setFailedProvision(null);
 
     try {
       const issued = await issueCardApi({
@@ -72,46 +48,7 @@ export function CardForm({
       notifyApiSuccess(msg);
       onCreated(msg);
     } catch (reason) {
-      notifyApiError(reason, 'Không thể phát hành thẻ qua Backend.');
-      const failed = extractFailedProvision(reason);
-      if (failed) {
-        setFailedProvision(failed);
-      }
-      const msg =
-        reason instanceof BackendApiError
-          ? `[${reason.code}] ${reason.message}`
-          : reason instanceof Error
-            ? reason.message
-            : 'Không thể phát hành thẻ qua Backend.';
-      setError(msg);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleRetryProvision() {
-    if (!failedProvision || saving) return;
-    setSaving(true);
-    setError('');
-    try {
-      const issued = await retryProvisionCardApi(failedProvision.cardId);
-      const photoNote = issued.photoBytes ? `, ảnh ${(issued.photoBytes / 1024).toFixed(1)} KB` : '';
-      const msg = `Đã hoàn tất phát hành thẻ ${issued.cardNumber ?? issued.cardId.slice(0, 8).toUpperCase()} (AID ${issued.appletAid}${photoNote}).`;
-      notifyApiSuccess(msg);
-      onCreated(msg);
-    } catch (reason) {
-      notifyApiError(reason, 'Thử lại phát hành thẻ thất bại.');
-      const failed = extractFailedProvision(reason);
-      if (failed) {
-        setFailedProvision(failed);
-      }
-      const msg =
-        reason instanceof BackendApiError
-          ? `[${reason.code}] ${reason.message}`
-          : reason instanceof Error
-            ? reason.message
-            : 'Thử lại phát hành thẻ thất bại.';
-      setError(msg);
+      notifyApiError(reason, 'Phát hành thẻ thất bại.');
     } finally {
       setSaving(false);
     }
@@ -131,22 +68,14 @@ export function CardForm({
         </button>
         <span className="eyebrow">QUẢN LÝ THẺ</span>
         <h2>Phát hành thẻ thông minh</h2>
-        <p className="form-note">
-          Backend tự động sinh Applet AID (+1), đặt mã PIN mặc định <code>123456</code>, sinh khóa
-          ECDSA P-256 và ghi hồ sơ TLV + ảnh thẻ (nếu có) xuống Java Card.
-        </p>
         <form onSubmit={submit} className="student-form">
           <label>
             Sinh viên nhận thẻ
             <select
               required
-              disabled={saving || !!failedProvision}
+              disabled={saving}
               value={studentId}
-              onChange={(event) => {
-                setStudentId(event.target.value);
-                setError('');
-                setFailedProvision(null);
-              }}
+              onChange={(event) => setStudentId(event.target.value)}
             >
               <option value="">-- Chọn sinh viên chưa có thẻ --</option>
               {eligibleStudents.map((student) => (
@@ -209,6 +138,8 @@ export function CardForm({
                   <dd className="mono">{selectedStudent.studentCode}</dd>
                   <dt>Họ và tên</dt>
                   <dd>{selectedStudent.fullName}</dd>
+                  <dt>Ngày sinh</dt>
+                  <dd>{selectedStudent.dateOfBirth || '—'}</dd>
                   <dt>Khoa</dt>
                   <dd>{selectedStudent.faculty || '—'}</dd>
                   <dt>Ngành</dt>
@@ -218,42 +149,23 @@ export function CardForm({
                 </dl>
               </div>
               <div style={{ marginTop: 10, fontSize: 12, color: '#64748b' }}>
-                Applet AID: <strong>Tự động tăng (+1) bởi BE</strong> · PIN mặc định:{' '}
+                Applet AID: <strong>Sinh tự động</strong> · PIN mặc định:{' '}
                 <code>123456</code>
               </div>
             </div>
-          )}
-
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
           )}
 
           <div className="form-actions">
             <button type="button" className="refresh" onClick={onClose} disabled={saving}>
               Hủy
             </button>
-            {failedProvision ? (
-              <button
-                type="button"
-                className="primary-button"
-                disabled={saving}
-                onClick={() => void handleRetryProvision()}
-              >
-                {saving
-                  ? 'Đang thử lại…'
-                  : `Thử lại từ bước ${failedProvision.failedStep ?? 'lỗi'}`}
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className="primary-button"
-                disabled={saving || !selectedStudent}
-              >
-                {saving ? 'Đang phát hành…' : 'Phát hành thẻ'}
-              </button>
-            )}
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={saving || !selectedStudent}
+            >
+              {saving ? 'Đang phát hành…' : 'Phát hành thẻ'}
+            </button>
           </div>
         </form>
       </section>

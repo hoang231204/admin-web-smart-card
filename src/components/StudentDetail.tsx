@@ -74,6 +74,8 @@ export function StudentDetail({
           <dl className="detail-grid">
             <dt>Mã sinh viên</dt>
             <dd>{student.studentCode}</dd>
+            <dt>Ngày sinh</dt>
+            <dd>{student.dateOfBirth || '—'}</dd>
             <dt>Email</dt>
             <dd>{student.email}</dd>
             <dt>Số điện thoại</dt>

@@ -14,6 +14,7 @@ type Fields = Pick<
   Student,
   | 'studentCode'
   | 'fullName'
+  | 'dateOfBirth'
   | 'email'
   | 'phone'
   | 'hometown'
@@ -29,6 +30,7 @@ type Fields = Pick<
 const initial: Fields = {
   studentCode: '',
   fullName: '',
+  dateOfBirth: '',
   email: '',
   phone: '',
   hometown: '',
@@ -44,6 +46,7 @@ const initial: Fields = {
 const labels: Record<keyof Fields, string> = {
   studentCode: 'Mã sinh viên',
   fullName: 'Họ và tên',
+  dateOfBirth: 'Ngày sinh',
   email: 'Email',
   phone: 'Số điện thoại',
   hometown: 'Quê quán',
@@ -247,8 +250,16 @@ export function StudentForm({
             <label key={key}>
               {labels[key]}
               <input
-                type={key === 'email' ? 'email' : key === 'phone' ? 'tel' : 'text'}
-                required={key === 'studentCode' || key === 'fullName'}
+                type={
+                  key === 'email'
+                    ? 'email'
+                    : key === 'phone'
+                      ? 'tel'
+                      : key === 'dateOfBirth'
+                        ? 'date'
+                        : 'text'
+                }
+                required={key === 'studentCode' || key === 'fullName' || key === 'dateOfBirth'}
                 maxLength={maxLengths[key] ?? 100}
                 value={fields[key]}
                 readOnly={!!student && key === 'studentCode'}

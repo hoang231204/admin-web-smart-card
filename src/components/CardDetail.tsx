@@ -107,6 +107,7 @@ export function CardDetail({
   const [onChipData, setOnChipData] = useState<{
     fullName: string;
     studentCode: string;
+    dateOfBirth: string;
     faculty: string;
     major: string;
     className: string;
@@ -271,6 +272,7 @@ export function CardDetail({
       setOnChipData({
         fullName: res.profile.fullName,
         studentCode: res.profile.studentCode,
+        dateOfBirth: res.profile.dateOfBirth ?? '',
         faculty: res.profile.faculty,
         major: res.profile.major,
         className: res.profile.className,
@@ -303,6 +305,7 @@ export function CardDetail({
     try {
       await syncCardProfileApi(card.id, syncPin.trim(), {
         fullName: owner.fullName,
+        dateOfBirth: owner.dateOfBirth,
         email: owner.email,
         faculty: owner.faculty,
         major: owner.major,
@@ -625,6 +628,7 @@ export function CardDetail({
                 <div>
                   <div>
                     {onChipData.fullName || '—'} ({onChipData.studentCode})
+                    {onChipData.dateOfBirth ? ` · NS: ${onChipData.dateOfBirth}` : ''}
                   </div>
                   <div>
                     {onChipData.faculty || '—'} · {onChipData.major || '—'} · {onChipData.className || '—'}

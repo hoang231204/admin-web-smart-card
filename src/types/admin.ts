@@ -54,6 +54,7 @@ export interface Student {
   userId: string;
   studentCode: string;
   fullName: string;
+  dateOfBirth: string;
   email: string;
   phone: string;
   hometown: string;

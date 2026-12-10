@@ -592,6 +592,7 @@ export interface BackendStudent {
   userId: number;
   username?: string;
   fullName: string;
+  dateOfBirth?: string;
   email: string;
   phone?: string;
   hometown?: string;
@@ -667,6 +668,7 @@ export interface BackendApduLog {
 export async function createStudentApi(payload: {
   studentCode: string;
   fullName: string;
+  dateOfBirth?: string;
   email: string;
   phone?: string;
   hometown?: string;
@@ -977,6 +979,7 @@ export async function readCardOnChipApi(cardId: string): Promise<{
     major: string;
     className: string;
     academicYear: string;
+    dateOfBirth?: string;
   };
   photoBase64: string | null;
   photoBytes: number;
@@ -1093,6 +1096,7 @@ export async function loadAdminDashboardData(
     userId: String(s.userId),
     studentCode: s.studentId,
     fullName: s.fullName,
+    dateOfBirth: s.dateOfBirth ?? '',
     email: s.email || `${s.studentId.toLowerCase()}@university.edu.vn`,
     phone: s.phone ?? '',
     hometown: s.hometown ?? '',
