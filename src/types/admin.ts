@@ -106,7 +106,7 @@ export interface Transaction {
   amount: string;
   currency: 'VND';
   direction: 'CREDIT' | 'DEBIT';
-  status: 'COMPLETED';
+  status: 'COMPLETED' | 'FAILED';
   description: string;
   createdAt: string;
 }

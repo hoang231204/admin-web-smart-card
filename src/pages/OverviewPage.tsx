@@ -1,5 +1,5 @@
 import type { AdminDashboardData, Student } from '../types/admin';
-import { formatDate, formatMoney, getStatusLabel } from '../utils/format';
+import { formatDate, formatMoney, getStatusLabel, safeBigInt } from '../utils/format';
 import { CardIcon, StudentsIcon, TransactionsIcon, WalletIcon } from '../components/Icons';
 
 function buildSmoothPath(points: { x: number; y: number }[]): string {
@@ -25,6 +25,7 @@ export function OverviewPage({
   const currentCards = data.cards.filter((item) => item.isCurrent);
   const activeCards = currentCards.filter((item) => item.status === 'ACTIVE').length;
   const pendingCards = data.cards.filter((item) => item.status === 'PENDING').length;
+  const suspendedCards = data.cards.filter((item) => item.status === 'SUSPENDED').length;
   const blockedCards = data.cards.filter((item) => item.status === 'BLOCKED').length;
   const revokedCards = data.cards.filter((item) => item.status === 'REVOKED').length;
   const activeCardRate =
@@ -43,7 +44,7 @@ export function OverviewPage({
       : 100;
 
   const totalBalance = data.wallets
-    .reduce((sum, wallet) => sum + BigInt(wallet.balance), BigInt(0))
+    .reduce((sum, wallet) => sum + safeBigInt(wallet.balance), BigInt(0))
     .toString();
 
   // 7-day area chart data
@@ -88,6 +89,7 @@ export function OverviewPage({
   const donutSegments = [
     { key: 'ACTIVE', label: 'Hoạt động', value: activeCards, color: '#4e73df' },
     { key: 'PENDING', label: 'Chờ cấp', value: pendingCards, color: '#1cc88a' },
+    { key: 'SUSPENDED', label: 'Tạm dừng', value: suspendedCards, color: '#e74a3b' },
     { key: 'BLOCKED', label: 'Đã khóa', value: blockedCards, color: '#36b9cc' },
     { key: 'REVOKED', label: 'Thu hồi', value: revokedCards, color: '#f6c23e' },
   ];

@@ -165,6 +165,11 @@ async function requestBackend<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
+  const timeoutController = new AbortController();
+  const timeoutId = window.setTimeout(() => timeoutController.abort(), 20000);
+  const onExternalAbort = () => timeoutController.abort();
+  signal?.addEventListener('abort', onExternalAbort, { once: true });
+
   let response: Response;
   try {
     response = await fetch(`${BACKEND_BASE_URL}${path}`, {
@@ -172,17 +177,27 @@ async function requestBackend<T>(
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       cache: 'no-store',
-      signal,
+      signal: timeoutController.signal,
     });
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (signal?.aborted) {
       throw err;
+    }
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new BackendApiError(
+        408,
+        'REQUEST_TIMEOUT',
+        'Yêu cầu tới Backend bị quá thời gian chờ. Nếu đang thanh toán, hãy bấm "Kiểm tra trạng thái" thay vì thử lại ngay.',
+      );
     }
     throw new BackendApiError(
       503,
       'BACKEND_UNAVAILABLE',
       `Không kết nối được tới Backend API (${BACKEND_BASE_URL}). Hãy kiểm tra server đang chạy.`,
     );
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onExternalAbort);
   }
 
   const rawText = await response.text();
@@ -197,6 +212,7 @@ async function requestBackend<T>(
 
   if (response.status === 401 && auth) {
     clearAuthSession();
+    window.dispatchEvent(new Event('ssc:auth-expired'));
   }
 
   if (!response.ok || !payload || payload.success !== true) {
@@ -256,6 +272,11 @@ async function requestPaginatedBackend<T>(
     );
   }
 
+  const timeoutController = new AbortController();
+  const timeoutId = window.setTimeout(() => timeoutController.abort(), 20000);
+  const onExternalAbort = () => timeoutController.abort();
+  signal?.addEventListener('abort', onExternalAbort, { once: true });
+
   let response: Response;
   try {
     response = await fetch(`${BACKEND_BASE_URL}${path}`, {
@@ -266,17 +287,23 @@ async function requestPaginatedBackend<T>(
         Authorization: `Bearer ${token}`,
       },
       cache: 'no-store',
-      signal,
+      signal: timeoutController.signal,
     });
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (signal?.aborted) {
       throw err;
+    }
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new BackendApiError(408, 'REQUEST_TIMEOUT', 'Yêu cầu tải dữ liệu bị quá thời gian chờ.');
     }
     throw new BackendApiError(
       503,
       'BACKEND_UNAVAILABLE',
       `Không kết nối được tới Backend API (${BACKEND_BASE_URL}). Hãy kiểm tra server đang chạy.`,
     );
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onExternalAbort);
   }
 
   const rawText = await response.text();
@@ -291,6 +318,7 @@ async function requestPaginatedBackend<T>(
 
   if (response.status === 401) {
     clearAuthSession();
+    window.dispatchEvent(new Event('ssc:auth-expired'));
   }
 
   if (!response.ok || !payload || payload.success === false) {
@@ -1158,7 +1186,7 @@ export async function loadAdminDashboardData(
     amount: String(tx.amount),
     currency: 'VND',
     direction: tx.txType === 'TOP_UP' ? 'CREDIT' : 'DEBIT',
-    status: 'COMPLETED',
+    status: tx.verifyStatus === 'FAILED' || tx.failureReason ? 'FAILED' : 'COMPLETED',
     description:
       tx.txType === 'TOP_UP'
         ? `Nạp tiền vào ví (${tx.txCode.slice(0, 8)})`

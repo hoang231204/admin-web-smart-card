@@ -119,6 +119,7 @@ export function OrdersPage({
       notifyApiError(err, 'Không khởi tạo được challenge thanh toán.');
       setPayError(err instanceof Error ? err.message : 'Khởi tạo thanh toán thất bại.');
     } finally {
+      setPayPin('');
       setPayBusy(false);
     }
   }
@@ -155,6 +156,7 @@ export function OrdersPage({
       notifyApiError(err, 'Xác nhận thanh toán thất bại.');
       setPayError(err instanceof Error ? err.message : 'Xác nhận thanh toán thất bại.');
     } finally {
+      setPayPin('');
       setPayBusy(false);
     }
   }
@@ -182,6 +184,7 @@ export function OrdersPage({
     } catch (err) {
       notifyApiError(err, 'Không tra cứu được trạng thái giao dịch.');
     } finally {
+      setPayPin('');
       setPayBusy(false);
     }
   }

@@ -56,6 +56,7 @@ export function WalletDetail({
   }, [pendingVnpTxnRef, onTopUpDone]);
 
   async function handleVnpayTopUp() {
+    if (busy) return;
     const amount = Number(amountInput);
     if (!Number.isInteger(amount) || amount < 10000) {
       setErr('Số tiền nạp qua VNPay tối thiểu là 10.000 VNĐ.');
@@ -92,6 +93,7 @@ export function WalletDetail({
 
   async function handleTopUp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const amount = Number(amountInput);
     if (!Number.isInteger(amount) || amount <= 0) {
       setErr('Số tiền nạp phải là số nguyên dương (VNĐ).');

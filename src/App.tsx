@@ -182,6 +182,15 @@ export default function App() {
   const isLoggedIn = Boolean(authUser);
 
   useEffect(() => {
+    const onAuthExpired = () => {
+      setAuthUser(null);
+      setData(null);
+    };
+    window.addEventListener('ssc:auth-expired', onAuthExpired);
+    return () => window.removeEventListener('ssc:auth-expired', onAuthExpired);
+  }, []);
+
+  useEffect(() => {
     if (!isLoggedIn) {
       setLoading(false);
       return;
@@ -321,6 +330,13 @@ export default function App() {
       return nextStatus === 'SUSPENDED' ? 'Đã khóa sinh viên' : 'Đã mở khóa sinh viên';
     }
     if (section === 'cards') {
+      if (currentStatus === 'REVOKED' || currentStatus === 'PENDING') {
+        throw new BackendApiError(
+          409,
+          'INVALID_CARD_STATE',
+          'Không thể khóa/mở khóa thẻ đang ở trạng thái Chờ cấp hoặc Đã thu hồi.',
+        );
+      }
       const isCurrentlyLocked = currentStatus === 'SUSPENDED' || currentStatus === 'BLOCKED';
       const action = isCurrentlyLocked ? 'REACTIVATE' : 'SUSPEND';
       await updateCardStatusApi(id, action);
@@ -423,7 +439,18 @@ export default function App() {
         setActionBusy(true);
         try {
           const results = await Promise.allSettled(
-            ids.map((id) => (isDelete ? deleteItemById(id) : lockItemById(id))),
+            ids.map((id) => {
+              if (isDelete) return deleteItemById(id);
+              const currentStatus =
+                section === 'cards'
+                  ? data?.cards.find((c) => c.id === id)?.status
+                  : section === 'students'
+                    ? data?.students.find((s) => s.id === id)?.status
+                    : section === 'wallets'
+                      ? data?.wallets.find((w) => w.id === id)?.status
+                      : undefined;
+              return lockItemById(id, currentStatus);
+            }),
           );
           const ok = results.filter((r) => r.status === 'fulfilled').length;
           const fail = results.length - ok;

@@ -223,6 +223,7 @@ export function CardDetail({
   }
 
   async function handleResetCard() {
+    if (!window.confirm(`Xác nhận reset phiên làm việc thẻ ${card.cardNumber}?`)) return;
     setBusy(true);
     setError('');
     try {
@@ -244,6 +245,7 @@ export function CardDetail({
   }
 
   async function handleTerminateSession() {
+    if (!window.confirm(`Xác nhận hủy session Simulator của thẻ ${card.cardNumber}?`)) return;
     setBusy(true);
     setError('');
     try {

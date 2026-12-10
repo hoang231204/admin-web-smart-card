@@ -1,17 +1,36 @@
+export function safeBigInt(value: string | number | bigint | null | undefined): bigint {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? BigInt(Math.trunc(value)) : 0n;
+  }
+  const raw = String(value ?? '').trim();
+  if (!raw) return 0n;
+  const intPart = raw.split('.')[0];
+  try {
+    return /^-?\d+$/.test(intPart) ? BigInt(intPart) : 0n;
+  } catch {
+    return 0n;
+  }
+}
+
 export const formatMoney = (value: string) =>
-  `${new Intl.NumberFormat('vi-VN').format(BigInt(value))} ₫`;
+  `${new Intl.NumberFormat('vi-VN').format(safeBigInt(value))} ₫`;
 
-export const formatDate = (value: string) =>
-  new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(value),
-  );
+export const formatDate = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+};
 
-export const formatDateTime = (value: string) =>
-  new Intl.DateTimeFormat('vi-VN', {
+export const formatDateTime = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('vi-VN', {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'UTC',
-  }).format(new Date(value));
+  }).format(date);
+};
 
 const STATUS_LABELS: Record<string, string> = {
   ACTIVE: 'Hoạt động',

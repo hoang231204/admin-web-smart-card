@@ -7,9 +7,9 @@ const REMEMBER_USER_KEY = 'ssc_admin_remember_username';
 
 export function LoginPage({ onLoggedIn }: { onLoggedIn: (user: AuthUser) => void }) {
   const [username, setUsername] = useState(
-    () => window.localStorage.getItem(REMEMBER_USER_KEY) ?? 'admin',
+    () => window.localStorage.getItem(REMEMBER_USER_KEY) ?? '',
   );
-  const [password, setPassword] = useState('123456');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [showForgotHint, setShowForgotHint] = useState(false);
