@@ -970,7 +970,13 @@ export default function App() {
           ) : data && section === 'overview' ? (
             <OverviewPage data={data} studentsById={studentsById} />
           ) : data && section === 'orders' ? (
-            <OrdersPage students={data.students} studentsById={studentsById} currentUser={authUser} />
+            <OrdersPage
+              students={data.students}
+              cards={data.cards}
+              studentsById={studentsById}
+              currentUser={authUser}
+              onPaymentCompleted={() => setRefresh((v) => v + 1)}
+            />
           ) : data && section === 'accounts' ? (
             <AccountsPage currentUser={authUser} />
           ) : data && section === 'roles' ? (

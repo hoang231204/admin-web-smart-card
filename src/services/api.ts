@@ -887,6 +887,81 @@ export async function getVnpayDepositStatusApi(txnRef: string): Promise<{
   });
 }
 
+export async function initiateAdminPaymentApi(params: {
+  orderId: number;
+  cardId: string;
+}): Promise<{
+  paymentId: string;
+  orderId: number;
+  orderCode: string;
+  cardId: string;
+  amount: number;
+  currency: string;
+  challengeHex: string;
+  expiresAtUnix: number;
+  status: string;
+}> {
+  return requestBackend('/api/v1/admin/payments/initiate', {
+    method: 'POST',
+    body: params,
+  });
+}
+
+export async function confirmAdminPaymentApi(params: {
+  paymentId: string;
+  pin: string;
+  idempotencyKey?: string;
+}): Promise<{
+  transactionId: number;
+  txCode: string;
+  paymentId: string;
+  orderId: number;
+  orderCode: string;
+  studentId: string;
+  cardId: string;
+  amount: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  cardCounter: number;
+  verifyStatus: string;
+  orderStatus: string;
+}> {
+  const key =
+    params.idempotencyKey?.trim() ||
+    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `pay-${Date.now()}`);
+  return requestBackend('/api/v1/admin/payments/confirm', {
+    method: 'POST',
+    body: {
+      paymentId: params.paymentId,
+      pin: params.pin.trim(),
+      idempotencyKey: key,
+    },
+  });
+}
+
+export async function getAdminPaymentStatusApi(paymentId: string): Promise<{
+  paymentId: string;
+  orderId: number;
+  orderCode: string;
+  cardId: string;
+  studentId: string;
+  amount: number;
+  status: string;
+  orderStatus: string;
+  transaction: {
+    txCode: string;
+    balanceAfter: number;
+    cardCounter: number | null;
+    verifyStatus: string;
+  } | null;
+}> {
+  return requestBackend(`/api/v1/admin/payments/${encodeURIComponent(paymentId)}`, {
+    method: 'GET',
+  });
+}
+
 export async function readCardOnChipApi(cardId: string): Promise<{
   cardId: string;
   cardNumber: string;
