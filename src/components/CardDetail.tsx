@@ -7,6 +7,7 @@ import {
   notifyApiError,
   notifyApiSuccess,
   readCardOnChipApi,
+  reissueCardApi,
   resetCardApi,
   retryProvisionCardApi,
   scanCardApi,
@@ -18,7 +19,7 @@ import {
 import { formatDate } from '../utils/format';
 import { Badge } from './Badge';
 
-type LifecycleAction = 'SUSPEND' | 'REACTIVATE' | 'BLOCKED' | 'REVOKE';
+type LifecycleAction = 'SUSPEND' | 'REACTIVATE' | 'BLOCKED' | 'REVOKE' | 'REISSUE';
 
 const ACTION_CONFIG: Record<
   LifecycleAction,
@@ -69,6 +70,17 @@ const ACTION_CONFIG: Record<
     ],
     successPrefix: 'Đã thu hồi vĩnh viễn thẻ',
   },
+  REISSUE: {
+    title: 'Xác nhận cấp lại thẻ mới (UC12)',
+    confirmLabel: 'Thu hồi thẻ cũ & Cấp thẻ mới',
+    danger: true,
+    reasons: [
+      { value: 'LOST_CARD', label: 'LOST_CARD · Sinh viên làm mất thẻ' },
+      { value: 'CARD_DAMAGED', label: 'CARD_DAMAGED · Thẻ bị hỏng' },
+      { value: 'PIN_BLOCKED', label: 'PIN_BLOCKED · Thẻ bị khóa PIN, cần cấp đổi' },
+    ],
+    successPrefix: 'Đã cấp lại thẻ mới thay thế thẻ',
+  },
 };
 
 export function CardDetail({
@@ -115,6 +127,14 @@ export function CardDetail({
     setBusy(true);
     setError('');
     try {
+      if (pendingAction === 'REISSUE') {
+        const res = await reissueCardApi(card.id, reason);
+        const msg = `Đã thu hồi thẻ cũ ${res.oldCardNumber} và cấp thẻ mới ${res.newCard.cardNumber ?? res.newCard.cardId} (PIN mặc định 123456).`;
+        notifyApiSuccess(msg);
+        setPendingAction(null);
+        onCardUpdated(msg);
+        return;
+      }
       await updateCardStatusApi(card.id, pendingAction);
       const cfg = ACTION_CONFIG[pendingAction];
       const msg = `${cfg.successPrefix} ${card.cardNumber} (lý do: ${reason}).`;
@@ -420,6 +440,16 @@ export function CardDetail({
           >
             Thu hồi vĩnh viễn
           </button>
+          {canCreate && (
+            <button
+              className="primary-button"
+              type="button"
+              disabled={busy}
+              onClick={() => openConfirm('REISSUE')}
+            >
+              Cấp lại thẻ (UC12)
+            </button>
+          )}
         </div>
       )}
 
@@ -440,6 +470,29 @@ export function CardDetail({
             onClick={() => openConfirm('REVOKE')}
           >
             Thu hồi vĩnh viễn
+          </button>
+          {canCreate && (
+            <button
+              className="refresh"
+              type="button"
+              disabled={busy}
+              onClick={() => openConfirm('REISSUE')}
+            >
+              Cấp lại thẻ (UC12)
+            </button>
+          )}
+        </div>
+      )}
+
+      {canCreate && card.status === 'REVOKED' && (
+        <div className="detail-actions">
+          <button
+            className="primary-button"
+            type="button"
+            disabled={busy}
+            onClick={() => openConfirm('REISSUE')}
+          >
+            Cấp lại thẻ mới cho sinh viên (UC12)
           </button>
         </div>
       )}

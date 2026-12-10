@@ -1014,6 +1014,21 @@ export async function syncCardPhotoApi(
   });
 }
 
+export async function reissueCardApi(
+  oldCardId: string,
+  reason: string,
+): Promise<{
+  oldCardId: string;
+  oldCardNumber: string;
+  oldCardStatus: string;
+  newCard: BackendCard;
+}> {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(oldCardId)}/reissue`, {
+    method: 'POST',
+    body: { reason },
+  });
+}
+
 function mapCardStatus(status: BackendCard['cardStatus']): CardStatus {
   if (status === 'INIT') return 'PENDING';
   return status;
@@ -1031,7 +1046,7 @@ export async function loadAdminDashboardData(
     throw err;
   };
 
-  const [studentsRes, cardsRes, walletsRes, txRes, apduLogsRes] = await Promise.all([
+  const [studentsRes, cardsRes, walletsRes, txRes, apduLogsRes, auditLogsRes] = await Promise.all([
     hasPermission(user, 'student_view')
       ? requestBackend<BackendStudent[]>('/api/v1/admin/students', { signal }).catch(
         ignoreForbidden<BackendStudent[]>([]),
@@ -1057,6 +1072,20 @@ export async function loadAdminDashboardData(
         ignoreForbidden<BackendApduLog[]>([]),
       )
       : Promise.resolve([] as BackendApduLog[]),
+    hasPermission(user, 'apdu_log_view')
+      ? requestBackend<{
+          items: Array<{
+            id: number;
+            actorUserId: number | null;
+            actorUsername: string | null;
+            action: string;
+            studentId: string | null;
+            cardId: string | null;
+            description: string;
+            createdAt: string;
+          }>;
+        }>('/api/v1/admin/audit-logs?limit=100', { signal }).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
   ]);
 
   const students: Student[] = studentsRes.map((s) => ({
@@ -1137,7 +1166,17 @@ export async function loadAdminDashboardData(
 
   const cardById = new Map(cardsRes.map((c) => [c.cardId, c]));
 
-  const auditEvents: AuditEvent[] = apduLogsRes.map((log) => {
+  const securityAudits: AuditEvent[] = (auditLogsRes.items ?? []).map((item) => ({
+    id: `audit-${item.id}`,
+    actorUserId: item.actorUsername ?? (item.actorUserId ? String(item.actorUserId) : 'system'),
+    studentId: item.studentId ?? '',
+    cardId: item.cardId ?? '',
+    action: item.action,
+    createdAt: item.createdAt,
+    description: item.description,
+  }));
+
+  const apduAudits: AuditEvent[] = apduLogsRes.map((log) => {
     const card = log.cardId ? cardById.get(log.cardId) : undefined;
     return {
       id: `apdu-${log.id}`,
@@ -1149,6 +1188,10 @@ export async function loadAdminDashboardData(
       description: `${log.commandHexMasked} · SW=${log.statusWord}`,
     };
   });
+
+  const auditEvents: AuditEvent[] = [...securityAudits, ...apduAudits].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  );
 
   return {
     syncedAt: new Date().toISOString(),
