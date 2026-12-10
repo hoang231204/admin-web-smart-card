@@ -6,9 +6,12 @@ import {
   getCardPinStatusApi,
   notifyApiError,
   notifyApiSuccess,
+  readCardOnChipApi,
   resetCardApi,
   retryProvisionCardApi,
   scanCardApi,
+  syncCardPhotoApi,
+  syncCardProfileApi,
   terminateCardSessionApi,
   updateCardStatusApi,
 } from '../services/api';
@@ -89,6 +92,16 @@ export function CardDetail({
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   const [simResult, setSimResult] = useState<string>('');
+  const [onChipData, setOnChipData] = useState<{
+    fullName: string;
+    studentCode: string;
+    faculty: string;
+    major: string;
+    className: string;
+    photoBase64: string | null;
+    photoBytes: number;
+  } | null>(null);
+  const [syncPin, setSyncPin] = useState('');
 
   function openConfirm(action: LifecycleAction) {
     setPendingAction(action);
@@ -230,6 +243,98 @@ export function CardDetail({
     }
   }
 
+  async function handleReadOnChip() {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await readCardOnChipApi(card.id);
+      setOnChipData({
+        fullName: res.profile.fullName,
+        studentCode: res.profile.studentCode,
+        faculty: res.profile.faculty,
+        major: res.profile.major,
+        className: res.profile.className,
+        photoBase64: res.photoBase64,
+        photoBytes: res.photoBytes,
+      });
+      notifyApiSuccess(`Đã đọc hồ sơ & ảnh trực tiếp từ thẻ ${card.cardNumber} (không cần PIN).`);
+    } catch (err) {
+      notifyApiError(err, 'Không đọc được dữ liệu trên thẻ.');
+      setError(
+        err instanceof BackendApiError
+          ? `[${err.code}] ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : 'Không đọc được dữ liệu trên thẻ.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSyncProfileToCard() {
+    if (!owner) return;
+    if (!/^[0-9A-Za-z]{4,8}$/.test(syncPin.trim())) {
+      setError('Vui lòng nhập PIN thẻ (4–8 ký tự) để đồng bộ hồ sơ xuống thẻ.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await syncCardProfileApi(card.id, syncPin.trim(), {
+        fullName: owner.fullName,
+        email: owner.email,
+        faculty: owner.faculty,
+        major: owner.major,
+        className: owner.className,
+        academicYear: owner.academicYear,
+      });
+      if (owner.photoBase64) {
+        await syncCardPhotoApi(card.id, syncPin.trim(), owner.photoBase64);
+      }
+      setSyncPin('');
+      notifyApiSuccess(`Đã đồng bộ hồ sơ & ảnh từ DB xuống thẻ ${card.cardNumber}.`);
+      onCardUpdated(`Đã đồng bộ hồ sơ xuống thẻ ${card.cardNumber}.`);
+    } catch (err) {
+      notifyApiError(err, 'Đồng bộ hồ sơ xuống thẻ thất bại.');
+      setError(
+        err instanceof BackendApiError
+          ? `[${err.code}] ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : 'Đồng bộ hồ sơ xuống thẻ thất bại.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleClearPhotoOnCard() {
+    if (!/^[0-9A-Za-z]{4,8}$/.test(syncPin.trim())) {
+      setError('Vui lòng nhập PIN thẻ (4–8 ký tự) để xóa ảnh trên thẻ.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await syncCardPhotoApi(card.id, syncPin.trim(), null);
+      setSyncPin('');
+      setOnChipData((prev) => (prev ? { ...prev, photoBase64: null, photoBytes: 0 } : null));
+      notifyApiSuccess(`Đã xóa ảnh trên thẻ ${card.cardNumber} (CLEAR_PHOTO).`);
+    } catch (err) {
+      notifyApiError(err, 'Xóa ảnh trên thẻ thất bại.');
+      setError(
+        err instanceof BackendApiError
+          ? `[${err.code}] ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : 'Xóa ảnh trên thẻ thất bại.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const activeConfig = pendingAction ? ACTION_CONFIG[pendingAction] : null;
   const isLocked = card.status === 'SUSPENDED' || card.status === 'BLOCKED';
 
@@ -254,6 +359,10 @@ export function CardDetail({
             ? 'Đã khóa PIN'
             : `Hoạt động (còn ${card.pinAttemptsRemaining ?? 3} lần thử)`}
         </dd>
+        <dt>Đổi PIN lần đầu</dt>
+        <dd>{card.mustChangePin ? 'Bắt buộc đổi PIN mặc định' : 'Đã đổi PIN'}</dd>
+        <dt>Đồng bộ hồ sơ thẻ</dt>
+        <dd>{card.profileSyncStatus === 'OUT_OF_SYNC' ? 'Lệch đồng bộ (OUT_OF_SYNC)' : 'Đã đồng bộ'}</dd>
         <dt>Counter giao dịch</dt>
         <dd className="mono">{card.lastCounter ?? 0}</dd>
         <dt>Simulator</dt>
@@ -411,6 +520,14 @@ export function CardDetail({
               type="button"
               className="refresh"
               disabled={busy}
+              onClick={() => void handleReadOnChip()}
+            >
+              Đọc dữ liệu trên thẻ (UC05)
+            </button>
+            <button
+              type="button"
+              className="refresh"
+              disabled={busy}
               onClick={() => void handlePinStatus()}
             >
               Trạng thái PIN
@@ -439,6 +556,62 @@ export function CardDetail({
           {simResult && (
             <div className="notice" role="status" style={{ marginTop: 10 }}>
               {simResult}
+            </div>
+          )}
+          {onChipData && (
+            <div className="notice" role="status" style={{ marginTop: 10 }}>
+              <strong>Dữ liệu đọc trực tiếp từ thẻ (APDU):</strong>
+              <div style={{ display: 'flex', gap: 12, marginTop: 8, alignItems: 'center' }}>
+                {onChipData.photoBase64 && (
+                  <img
+                    src={`data:image/jpeg;base64,${onChipData.photoBase64}`}
+                    alt="Ảnh trên thẻ"
+                    style={{ width: 54, height: 72, objectFit: 'cover', borderRadius: 6 }}
+                  />
+                )}
+                <div>
+                  <div>
+                    {onChipData.fullName || '—'} ({onChipData.studentCode})
+                  </div>
+                  <div>
+                    {onChipData.faculty || '—'} · {onChipData.major || '—'} · {onChipData.className || '—'}
+                  </div>
+                  <small>Ảnh trên thẻ: {onChipData.photoBytes} bytes</small>
+                </div>
+              </div>
+            </div>
+          )}
+          {canEdit && card.status === 'ACTIVE' && owner && (
+            <div className="student-form" style={{ marginTop: 14 }}>
+              <label>
+                Đồng bộ hồ sơ/ảnh xuống thẻ (UC08) — nhập PIN thẻ
+                <input
+                  type="password"
+                  minLength={4}
+                  maxLength={8}
+                  value={syncPin}
+                  onChange={(e) => setSyncPin(e.target.value)}
+                  placeholder="Nhập PIN thẻ (4–8 ký tự)…"
+                />
+              </label>
+              <div className="detail-actions" style={{ flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={busy}
+                  onClick={() => void handleSyncProfileToCard()}
+                >
+                  Đồng bộ hồ sơ &amp; ảnh xuống thẻ
+                </button>
+                <button
+                  type="button"
+                  className="refresh"
+                  disabled={busy}
+                  onClick={() => void handleClearPhotoOnCard()}
+                >
+                  Xóa ảnh trên thẻ
+                </button>
+              </div>
             </div>
           )}
         </div>

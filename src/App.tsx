@@ -496,7 +496,6 @@ export default function App() {
   const canDeleteCard = hasPermission(authUser, 'card_delete');
   const canEditWallet = hasPermission(authUser, 'wallet_edit');
   const canDeleteWallet = hasPermission(authUser, 'wallet_delete');
-  const canDeleteTransaction = hasPermission(authUser, 'transaction_delete');
 
   const sectionAllowLock =
     section === 'students'
@@ -514,7 +513,7 @@ export default function App() {
         : section === 'wallets'
           ? canDeleteWallet
           : section === 'transactions'
-            ? canDeleteTransaction
+            ? false
             : false;
   const sectionSelectable = section !== 'security' && (sectionAllowLock || sectionAllowDelete);
 
@@ -808,9 +807,8 @@ export default function App() {
           disabled={actionBusy}
           showLock={false}
           showEdit={false}
-          showDelete={canDeleteTransaction}
+          showDelete={false}
           onDetail={() => setDetail(item.id)}
-          onDelete={() => void handleRowDelete(item.id, `giao dịch ${item.id}`)}
         />,
       ]);
     } else {

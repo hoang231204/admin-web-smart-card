@@ -618,6 +618,8 @@ export interface BackendCard {
   cardStatus: 'INIT' | 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'BLOCKED' | 'REVOKED';
   pinBlocked: boolean;
   pinAttemptsRemaining: number;
+  mustChangePin?: boolean;
+  profileSyncStatus?: string;
   simulatorSessionId: string | null;
   simulatorStatus: string | null;
   sessionExpiresAt: string | null;
@@ -832,17 +834,108 @@ export async function terminateCardSessionApi(cardId: string): Promise<{
 export async function topUpWalletApi(
   studentId: string,
   amount: number,
+  pin: string,
+  idempotencyKey?: string,
 ): Promise<{
   transactionId: number;
   txCode: string;
+  idempotencyKey: string;
   studentId: string;
   amount: number;
   balanceBefore: number;
   balanceAfter: number;
+  idempotentReplay?: boolean;
 }> {
+  const key =
+    idempotencyKey?.trim() ||
+    (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `topup-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   return requestBackend('/api/v1/admin/wallets/top-up', {
     method: 'POST',
+    body: { studentId, amount, pin: pin.trim(), idempotencyKey: key },
+  });
+}
+
+export async function createVnpayDepositApi(
+  studentId: string,
+  amount: number,
+): Promise<{
+  txnRef: string;
+  studentId: string;
+  amount: number;
+  status: string;
+  paymentUrl: string;
+  expiresAt: string;
+}> {
+  return requestBackend('/api/v1/payments/vnpay/create-deposit', {
+    method: 'POST',
     body: { studentId, amount },
+  });
+}
+
+export async function getVnpayDepositStatusApi(txnRef: string): Promise<{
+  txnRef: string;
+  studentId: string;
+  amount: number;
+  status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED';
+  vnpResponseCode?: string | null;
+  vnpBankCode?: string | null;
+}> {
+  return requestBackend(`/api/v1/payments/vnpay/status/${encodeURIComponent(txnRef)}`, {
+    method: 'GET',
+  });
+}
+
+export async function readCardOnChipApi(cardId: string): Promise<{
+  cardId: string;
+  cardNumber: string;
+  cardState: string;
+  studentId: string;
+  mustChangePin: boolean;
+  profileSyncStatus: string;
+  profile: {
+    studentCode: string;
+    fullName: string;
+    email: string;
+    faculty: string;
+    major: string;
+    className: string;
+    academicYear: string;
+  };
+  photoBase64: string | null;
+  photoBytes: number;
+}> {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/on-card`, {
+    method: 'GET',
+  });
+}
+
+export async function syncCardProfileApi(
+  cardId: string,
+  pin: string,
+  profilePatch: Record<string, string | undefined>,
+): Promise<{ cardId: string; studentId: string; profileSyncStatus: string }> {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/profile`, {
+    method: 'PUT',
+    body: { pin: pin.trim(), ...profilePatch },
+  });
+}
+
+export async function syncCardPhotoApi(
+  cardId: string,
+  pin: string,
+  photoBase64: string | null,
+): Promise<{ cardId: string; photoCleared: boolean; photoBytes: number }> {
+  if (!photoBase64) {
+    return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/photo`, {
+      method: 'DELETE',
+      body: { pin: pin.trim() },
+    });
+  }
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/photo`, {
+    method: 'PUT',
+    body: { pin: pin.trim(), photoBase64 },
   });
 }
 
@@ -931,6 +1024,8 @@ export async function loadAdminDashboardData(
       appletAid: c.appletAid,
       pinBlocked: c.pinBlocked,
       pinAttemptsRemaining: c.pinAttemptsRemaining,
+      mustChangePin: c.mustChangePin,
+      profileSyncStatus: c.profileSyncStatus,
       lastCounter: c.lastCounter,
       simulatorStatus: c.simulatorStatus,
     };

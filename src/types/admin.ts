@@ -90,6 +90,8 @@ export interface Card {
   appletAid?: string;
   pinBlocked?: boolean;
   pinAttemptsRemaining?: number;
+  mustChangePin?: boolean;
+  profileSyncStatus?: string;
   lastCounter?: number;
   simulatorStatus?: string | null;
 }
