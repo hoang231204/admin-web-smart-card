@@ -615,7 +615,7 @@ export interface BackendCard {
   appletAid: string;
   publicKeyHex: string | null;
   lastCounter: number;
-  cardStatus: 'INIT' | 'ACTIVE' | 'BLOCKED' | 'REVOKED';
+  cardStatus: 'INIT' | 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'BLOCKED' | 'REVOKED';
   pinBlocked: boolean;
   pinAttemptsRemaining: number;
   simulatorSessionId: string | null;
@@ -738,11 +738,15 @@ export async function retryProvisionCardApi(
 
 export async function updateCardStatusApi(
   cardId: string,
-  action: 'SUSPEND' | 'REACTIVATE' | 'REVOKE',
+  actionOrStatus: 'SUSPEND' | 'REACTIVATE' | 'REVOKE' | 'BLOCKED',
 ): Promise<BackendCard> {
+  const body =
+    actionOrStatus === 'BLOCKED'
+      ? { status: 'BLOCKED' }
+      : { action: actionOrStatus };
   return requestBackend<BackendCard>(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/status`, {
     method: 'PATCH',
-    body: { action },
+    body,
   });
 }
 
@@ -925,6 +929,10 @@ export async function loadAdminDashboardData(
       activatedAt: status === 'ACTIVE' ? (c.updatedAt ?? c.createdAt) : null,
       isCurrent,
       appletAid: c.appletAid,
+      pinBlocked: c.pinBlocked,
+      pinAttemptsRemaining: c.pinAttemptsRemaining,
+      lastCounter: c.lastCounter,
+      simulatorStatus: c.simulatorStatus,
     };
   });
 

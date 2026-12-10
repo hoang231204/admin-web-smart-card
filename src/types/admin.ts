@@ -1,5 +1,5 @@
 export type StudentStatus = 'ACTIVE' | 'SUSPENDED' | 'GRADUATED';
-export type CardStatus = 'PENDING' | 'ACTIVE' | 'BLOCKED' | 'REVOKED';
+export type CardStatus = 'PENDING' | 'ACTIVE' | 'SUSPENDED' | 'BLOCKED' | 'REVOKED';
 export type TransactionType = 'TOP_UP' | 'PAYMENT';
 
 export type AdminSection =
@@ -88,6 +88,10 @@ export interface Card {
   activatedAt: string | null;
   isCurrent: boolean;
   appletAid?: string;
+  pinBlocked?: boolean;
+  pinAttemptsRemaining?: number;
+  lastCounter?: number;
+  simulatorStatus?: string | null;
 }
 
 export interface Transaction {

@@ -71,7 +71,9 @@ export function DetailDrawer({
       <CardDetail
         card={card}
         owner={owner}
+        canCreate={hasPermission(currentUser, 'card_create')}
         canEdit={hasPermission(currentUser, 'card_edit')}
+        canDelete={hasPermission(currentUser, 'card_delete')}
         onCardUpdated={onUpdated}
       />
     );

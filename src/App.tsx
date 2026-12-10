@@ -321,9 +321,10 @@ export default function App() {
       return nextStatus === 'SUSPENDED' ? 'Đã khóa sinh viên' : 'Đã mở khóa sinh viên';
     }
     if (section === 'cards') {
-      const action = currentStatus === 'BLOCKED' ? 'REACTIVATE' : 'SUSPEND';
+      const isCurrentlyLocked = currentStatus === 'SUSPENDED' || currentStatus === 'BLOCKED';
+      const action = isCurrentlyLocked ? 'REACTIVATE' : 'SUSPEND';
       await updateCardStatusApi(id, action);
-      return action === 'SUSPEND' ? 'Đã khóa thẻ' : 'Đã mở khóa thẻ';
+      return action === 'SUSPEND' ? 'Đã tạm dừng thẻ' : 'Đã mở khóa thẻ';
     }
     if (section === 'wallets') {
       const nextStatus = currentStatus === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
@@ -662,9 +663,9 @@ export default function App() {
           formatDate(item.issuedAt),
           <RowActions
             key="act"
-            isLocked={item.status === 'BLOCKED'}
+            isLocked={item.status === 'SUSPENDED' || item.status === 'BLOCKED'}
             disabled={actionBusy}
-            disableLock={item.status === 'REVOKED'}
+            disableLock={item.status === 'REVOKED' || item.status === 'PENDING'}
             showLock={canEditCard}
             showEdit={canEditCard}
             showDelete={canDeleteCard}
@@ -843,7 +844,7 @@ export default function App() {
     section === 'students'
       ? ['ALL', 'ACTIVE', 'SUSPENDED', 'GRADUATED']
       : section === 'cards'
-        ? ['ALL', 'ACTIVE', 'PENDING', 'BLOCKED', 'REVOKED']
+        ? ['ALL', 'ACTIVE', 'PENDING', 'SUSPENDED', 'BLOCKED', 'REVOKED']
         : section === 'wallets'
           ? ['ALL', 'ACTIVE', 'SUSPENDED']
           : section === 'transactions'
