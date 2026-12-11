@@ -438,7 +438,7 @@ export async function loginAdmin(
       body: { username: username.trim(), password },
     },
   );
-  if (data.user.role !== 'ADMIN' && data.user.role !== 'OPERATOR') {
+  if (data.user.role === 'STUDENT') {
     throw new BackendApiError(
       403,
       'FORBIDDEN',
@@ -456,7 +456,7 @@ export async function listAdminAccountsApi(): Promise<AdminAccount[]> {
 export async function createAdminAccountApi(payload: {
   username: string;
   password: string;
-  role: 'ADMIN' | 'OPERATOR';
+  role: string;
 }): Promise<AdminAccount> {
   return requestBackend<AdminAccount>('/api/v1/admin/users', {
     method: 'POST',
@@ -467,7 +467,7 @@ export async function createAdminAccountApi(payload: {
 export async function updateAdminAccountApi(
   id: number,
   payload: {
-    role: 'ADMIN' | 'OPERATOR';
+    role: string;
     password?: string;
   },
 ): Promise<AdminAccount> {

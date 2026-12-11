@@ -52,7 +52,14 @@ const STATUS_LABELS: Record<string, string> = {
   INFO: 'Thông tin',
   ADMIN: 'Quản trị viên',
   OPERATOR: 'Vận hành',
+  TEACHER: 'Giáo viên',
   LOCKED: 'Đã khóa',
+  ON_TIME: 'Đúng giờ',
+  LATE: 'Muộn giờ',
+  ABSENT: 'Vắng mặt',
+  CHECKED_OUT: 'Đã ra',
+  LEFT_EARLY: 'Về sớm',
+  NOT_CHECKED_OUT: 'Chưa ra',
 };
 
 export const getStatusLabel = (value: string) => STATUS_LABELS[value] ?? value;

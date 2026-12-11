@@ -6,6 +6,7 @@ export type AdminSection =
   | 'overview'
   | 'students'
   | 'cards'
+  | 'attendance'
   | 'wallets'
   | 'orders'
   | 'transactions'
@@ -16,7 +17,7 @@ export type AdminSection =
 export interface AuthUser {
   id: number;
   username: string;
-  role: 'ADMIN' | 'OPERATOR' | 'STUDENT';
+  role: 'ADMIN' | 'OPERATOR' | 'TEACHER' | 'STUDENT' | string;
   studentId: string | null;
   permissions?: string[];
 }
@@ -24,7 +25,7 @@ export interface AuthUser {
 export interface AdminAccount {
   id: number;
   username: string;
-  role: 'ADMIN' | 'OPERATOR';
+  role: 'ADMIN' | 'OPERATOR' | 'TEACHER' | string;
   isActive: boolean;
   createdAt: string;
 }
@@ -109,6 +110,35 @@ export interface Transaction {
   status: 'COMPLETED' | 'FAILED';
   description: string;
   createdAt: string;
+}
+
+export type AttendanceCheckInStatus = 'ON_TIME' | 'LATE' | 'ABSENT';
+export type AttendanceCheckOutStatus = 'CHECKED_OUT' | 'LEFT_EARLY' | 'NOT_CHECKED_OUT';
+
+export interface ClassStudentAttendance {
+  studentCode: string;
+  fullName: string;
+  className?: string;
+  cardNumber?: string;
+  checkInTime: string | null;
+  checkInStatus: AttendanceCheckInStatus;
+  lateMinutes?: number;
+  checkOutTime: string | null;
+  checkOutStatus: AttendanceCheckOutStatus;
+}
+
+export interface ClassRoom {
+  id: string;
+  name: string;
+  room: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  lateGraceMinutes: number;
+  teacherId: number;
+  teacherUsername: string;
+  createdAt: string;
+  students: ClassStudentAttendance[];
 }
 
 export interface AuditEvent {

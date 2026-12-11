@@ -35,6 +35,7 @@ import { DataTable } from './components/DataTable';
 import { DetailDrawer } from './components/DetailDrawer';
 import { ToastContainer } from './components/ToastContainer';
 import {
+  AttendanceIcon,
   CardIcon,
   ChevronLeftIcon,
   DashboardIcon,
@@ -49,6 +50,7 @@ import { Pager } from './components/Pager';
 import { RowActions } from './components/RowActions';
 import { StudentForm } from './components/StudentForm';
 import { AccountsPage } from './pages/AccountsPage';
+import { AttendancePage } from './pages/AttendancePage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
@@ -59,7 +61,7 @@ interface NavItem {
   id: AdminSection;
   path: string;
   label: string;
-  group: 'main' | 'manage' | 'system';
+  group: 'main' | 'manage' | 'transaction' | 'attendance' | 'system';
   requiredPermission?: string;
   icon: (props: { className?: string }) => ReactNode;
 }
@@ -89,10 +91,17 @@ const NAV_ITEMS: NavItem[] = [
     icon: (p) => <CardIcon {...p} />,
   },
   {
+    id: 'attendance',
+    path: '/attendance',
+    label: 'Điểm danh',
+    group: 'attendance',
+    icon: (p) => <AttendanceIcon {...p} />,
+  },
+  {
     id: 'wallets',
     path: '/wallets',
     label: 'Ví sinh viên',
-    group: 'manage',
+    group: 'transaction',
     requiredPermission: 'wallet_view',
     icon: (p) => <WalletIcon {...p} />,
   },
@@ -100,7 +109,7 @@ const NAV_ITEMS: NavItem[] = [
     id: 'orders',
     path: '/orders',
     label: 'Đơn hàng',
-    group: 'manage',
+    group: 'transaction',
     requiredPermission: 'order_view',
     icon: (p) => <TransactionsIcon {...p} />,
   },
@@ -108,7 +117,7 @@ const NAV_ITEMS: NavItem[] = [
     id: 'transactions',
     path: '/transactions',
     label: 'Giao dịch',
-    group: 'manage',
+    group: 'transaction',
     requiredPermission: 'transaction_view',
     icon: (p) => <TransactionsIcon {...p} />,
   },
@@ -895,6 +904,8 @@ export default function App() {
   };
 
   const manageNavItems = visibleNavItems.filter((item) => item.group === 'manage');
+  const transactionNavItems = visibleNavItems.filter((item) => item.group === 'transaction');
+  const attendanceNavItems = visibleNavItems.filter((item) => item.group === 'attendance');
   const systemNavItems = visibleNavItems.filter((item) => item.group === 'system');
 
   const renderNavGroup = (group: NavItem['group']) =>
@@ -933,6 +944,20 @@ export default function App() {
               <hr className="sidebar-divider" />
               <div className="side-caption">QUẢN LÝ</div>
               {renderNavGroup('manage')}
+            </>
+          )}
+          {transactionNavItems.length > 0 && (
+            <>
+              <hr className="sidebar-divider" />
+              <div className="side-caption">GIAO DỊCH</div>
+              {renderNavGroup('transaction')}
+            </>
+          )}
+          {attendanceNavItems.length > 0 && (
+            <>
+              <hr className="sidebar-divider" />
+              <div className="side-caption">ĐIỂM DANH</div>
+              {renderNavGroup('attendance')}
             </>
           )}
           {systemNavItems.length > 0 && (
@@ -1004,6 +1029,12 @@ export default function App() {
             </div>
           ) : data && section === 'overview' ? (
             <OverviewPage data={data} studentsById={studentsById} />
+          ) : data && section === 'attendance' ? (
+            <AttendancePage
+              currentUser={authUser}
+              systemStudents={data.students}
+              systemCards={data.cards}
+            />
           ) : data && section === 'orders' ? (
             <OrdersPage
               students={data.students}

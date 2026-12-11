@@ -49,7 +49,7 @@ export function AccountsPage({
   const [editing, setEditing] = useState<AdminAccount | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'ADMIN' | 'OPERATOR'>('ADMIN');
+  const [role, setRole] = useState<string>('ADMIN');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
   const [busyId, setBusyId] = useState<number | null>(null);
