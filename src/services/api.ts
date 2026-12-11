@@ -1284,7 +1284,7 @@ export async function loadAdminDashboardData(
       tx.txType === 'TOP_UP'
         ? 'Nạp tiền vào ví'
         : tx.orderId
-          ? `Thanh toán đơn #${tx.orderId}`
+          ? 'Thanh toán đơn'
           : 'Thanh toán thẻ',
     createdAt: tx.createdAt ?? new Date().toISOString(),
   }));
