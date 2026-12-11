@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import type { AdminDashboardData, AdminSection, AuditEvent, AuthUser } from '../types/admin';
 import { hasPermission } from '../services/api';
 import {
-  formatDate,
   formatDateTime,
   formatMoney,
   getAuditSeverity,
@@ -95,72 +94,61 @@ export function DetailDrawer({
     title = `${getStatusLabel(tx.type)} · ${formatMoney(tx.amount)}`;
     const txWallet = data.wallets.find((item) => item.id === tx.walletId);
     const txCard = tx.cardId ? data.cards.find((item) => item.id === tx.cardId) : undefined;
-    const relatedAudits = tx.cardId
-      ? data.auditEvents.filter((event) => event.cardId === tx.cardId).slice(0, 4)
-      : [];
 
     content = (
-      <>
-        <dl className="detail-grid">
-          <dt>Sinh viên</dt>
-          <dd>
-            {owner?.fullName} · {owner?.studentCode}
-          </dd>
-          <dt>Thẻ liên quan</dt>
-          <dd>{txCard?.cardNumber ?? 'Không qua thẻ'}</dd>
-          <dt>Nội dung</dt>
-          <dd>{tx.description}</dd>
-          <dt>Thời gian</dt>
-          <dd>{formatDateTime(tx.createdAt)}</dd>
-          <dt>Loại / Hướng</dt>
-          <dd>
-            {getStatusLabel(tx.type)} · {tx.direction === 'CREDIT' ? 'Ghi có' : 'Ghi nợ'}
-          </dd>
-          <dt>Trạng thái</dt>
-          <dd>
-            <Badge value={tx.status} />
-          </dd>
-          <dt>Số dư ví hiện tại</dt>
-          <dd>{txWallet ? formatMoney(txWallet.balance) : '—'}</dd>
-          <dt>Mã giao dịch</dt>
-          <dd className="mono">{tx.id}</dd>
-        </dl>
-
-        {relatedAudits.length > 0 && (
-          <>
-            <h3>Sự kiện liên quan</h3>
-            {relatedAudits.map((event) => (
-              <div className="detail-row" key={event.id}>
-                <span>
-                  <strong className="mono">{event.action}</strong> · {event.description}
-                </span>
-                <small>{formatDate(event.createdAt)}</small>
-              </div>
-            ))}
-          </>
-        )}
-      </>
+      <dl className="detail-grid">
+        <dt>Sinh viên</dt>
+        <dd>
+          {owner?.fullName} · {owner?.studentCode}
+        </dd>
+        <dt>Thẻ liên quan</dt>
+        <dd>{txCard?.cardNumber ?? 'Không qua thẻ'}</dd>
+        <dt>Nội dung</dt>
+        <dd>{tx.description}</dd>
+        <dt>Thời gian</dt>
+        <dd>{formatDateTime(tx.createdAt)}</dd>
+        <dt>Loại</dt>
+        <dd>{getStatusLabel(tx.type)}</dd>
+        <dt>Trạng thái</dt>
+        <dd>
+          <Badge value={tx.status} />
+        </dd>
+        <dt>Số dư ví hiện tại</dt>
+        <dd>{txWallet ? formatMoney(txWallet.balance) : '—'}</dd>
+        <dt>Mã giao dịch</dt>
+        <dd className="mono">{tx.id}</dd>
+      </dl>
     );
   } else if (section === 'security' && auditEvent) {
-    eyebrow = 'CHI TIẾT SỰ KIỆN BẢO MẬT & KIỂM TOÁN';
+    eyebrow = 'CHI TIẾT NHẬT KÝ AUDIT';
     title = auditEvent.action;
     const actor = data.users.find((u) => u.id === auditEvent.actorUserId);
     const relatedCard = data.cards.find((c) => c.id === auditEvent.cardId);
-    const severity = getAuditSeverity(auditEvent.action);
+    const severity = auditEvent.severity ?? getAuditSeverity(auditEvent.action);
     content = (
       <dl className="detail-grid">
-        <dt>Loại sự kiện</dt>
+        <dt>Thao tác</dt>
         <dd className="mono">{auditEvent.action}</dd>
+        <dt>Kết quả</dt>
+        <dd>
+          <Badge value={auditEvent.result ?? 'SUCCESS'} />
+        </dd>
         <dt>Mức độ</dt>
         <dd>
           <Badge value={severity} />
         </dd>
         <dt>Người thực hiện</dt>
-        <dd>{actor ? `${actor.fullName} (${actor.role})` : auditEvent.actorUserId}</dd>
+        <dd>
+          {actor
+            ? `${actor.fullName} (${actor.role})`
+            : auditEvent.actorRole
+              ? `${auditEvent.actorUserId} (${auditEvent.actorRole})`
+              : auditEvent.actorUserId}
+        </dd>
         <dt>Sinh viên</dt>
-        <dd>{owner ? `${owner.fullName} · ${owner.studentCode}` : auditEvent.studentId}</dd>
+        <dd>{owner ? `${owner.fullName} · ${owner.studentCode}` : auditEvent.studentId || '—'}</dd>
         <dt>Thẻ liên quan</dt>
-        <dd>{relatedCard?.cardNumber ?? auditEvent.cardId}</dd>
+        <dd>{relatedCard?.cardNumber ?? (auditEvent.cardId || '—')}</dd>
         <dt>Thời gian</dt>
         <dd>{formatDateTime(auditEvent.createdAt)}</dd>
         <dt>Mô tả</dt>

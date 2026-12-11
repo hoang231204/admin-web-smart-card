@@ -116,14 +116,7 @@ export function RolesPage({ currentUser }: { currentUser: AuthUser | null }) {
       notifyApiSuccess('Đã lưu ma trận phân quyền thành công.');
       setReloadKey((k) => k + 1);
     } catch (err) {
-      notifyApiError(err, 'Không thể cập nhật phân quyền.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể cập nhật phân quyền.',
-      );
+      notifyApiError(err);
     } finally {
       setSavingPerms(false);
     }
@@ -145,14 +138,7 @@ export function RolesPage({ currentUser }: { currentUser: AuthUser | null }) {
           setReloadKey((k) => k + 1);
           setConfirmDialog(null);
         } catch (err) {
-          notifyApiError(err, 'Không thể xóa nhóm quyền.');
-          setError(
-            err instanceof BackendApiError
-              ? `[${err.code}] ${err.message}`
-              : err instanceof Error
-                ? err.message
-                : 'Không thể xóa nhóm quyền.',
-          );
+          notifyApiError(err);
           setConfirmDialog(null);
         } finally {
           setDeleting(false);
@@ -181,14 +167,7 @@ export function RolesPage({ currentUser }: { currentUser: AuthUser | null }) {
       setFormOpen(false);
       setReloadKey((k) => k + 1);
     } catch (err) {
-      notifyApiError(err, 'Không thể lưu nhóm quyền.');
-      setFormError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể lưu nhóm quyền.',
-      );
+      notifyApiError(err);
     } finally {
       setSaving(false);
     }

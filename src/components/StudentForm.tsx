@@ -1,7 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Card, Student } from '../types/admin';
 import {
-  BackendApiError,
   createStudentApi,
   issueCardApi,
   notifyApiError,
@@ -147,20 +146,11 @@ export function StudentForm({
         notifyApiSuccess(msg);
         onSaved(msg);
       } catch (issueErr) {
-        notifyApiError(issueErr, `Đã tạo sinh viên ${saved.studentId}, nhưng phát hành thẻ thất bại.`);
-        const reason =
-          issueErr instanceof BackendApiError
-            ? `[${issueErr.code}] ${issueErr.message}`
-            : issueErr instanceof Error
-              ? issueErr.message
-              : 'Lỗi không xác định khi phát hành thẻ.';
-        onSaved(
-          `Đã tạo sinh viên ${saved.studentId}, nhưng phát hành thẻ qua Backend thất bại: ${reason}`,
-        );
+        notifyApiError(issueErr);
+        onSaved();
       }
     } catch (reason) {
-      notifyApiError(reason, 'Không thể lưu sinh viên.');
-      setError(reason instanceof Error ? reason.message : 'Không thể lưu sinh viên.');
+      notifyApiError(reason);
     } finally {
       setSaving(false);
     }

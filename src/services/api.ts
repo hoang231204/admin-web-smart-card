@@ -127,18 +127,20 @@ export function notifyApiSuccess(fallbackMessage = 'Thao tác thành công.'): v
   });
 }
 
-export function notifyApiError(err: unknown, fallbackMessage = 'Thao tác thất bại.'): void {
+export const ACTION_FAILED_MESSAGE = 'Hành động thất bại. Vui lòng thử lại!';
+
+export function notifyApiError(err: unknown, fallbackMessage = ACTION_FAILED_MESSAGE): void {
   if (err instanceof BackendApiError) {
     pushToast({
       type: 'error',
       status: err.status,
-      message: err.message || fallbackMessage,
+      message: ACTION_FAILED_MESSAGE,
     });
     return;
   }
   pushToast({
     type: 'error',
-    message: err instanceof Error && err.message ? err.message : fallbackMessage,
+    message: fallbackMessage || ACTION_FAILED_MESSAGE,
   });
 }
 
@@ -864,7 +866,6 @@ export async function terminateCardSessionApi(cardId: string): Promise<{
 export async function topUpWalletApi(
   studentId: string,
   amount: number,
-  pin: string,
   idempotencyKey?: string,
 ): Promise<{
   transactionId: number;
@@ -883,7 +884,7 @@ export async function topUpWalletApi(
       : `topup-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   return requestBackend('/api/v1/admin/wallets/top-up', {
     method: 'POST',
-    body: { studentId, amount, pin: pin.trim(), idempotencyKey: key },
+    body: { studentId, amount, idempotencyKey: key },
   });
 }
 
@@ -1077,7 +1078,7 @@ export async function loadAdminDashboardData(
     throw err;
   };
 
-  const [studentsRes, cardsRes, walletsRes, txRes, apduLogsRes, auditLogsRes] = await Promise.all([
+  const [studentsRes, cardsRes, walletsRes, txRes, auditLogsRes] = await Promise.all([
     hasPermission(user, 'student_view')
       ? requestBackend<BackendStudent[]>('/api/v1/admin/students', { signal }).catch(
         ignoreForbidden<BackendStudent[]>([]),
@@ -1099,23 +1100,21 @@ export async function loadAdminDashboardData(
       }).catch(ignoreForbidden<{ items: BackendTransaction[] }>({ items: [] }))
       : Promise.resolve({ items: [] as BackendTransaction[] }),
     hasPermission(user, 'apdu_log_view')
-      ? requestBackend<BackendApduLog[]>('/api/v1/admin/apdu-logs?limit=50', { signal }).catch(
-        ignoreForbidden<BackendApduLog[]>([]),
-      )
-      : Promise.resolve([] as BackendApduLog[]),
-    hasPermission(user, 'apdu_log_view')
       ? requestBackend<{
-          items: Array<{
-            id: number;
-            actorUserId: number | null;
-            actorUsername: string | null;
-            action: string;
-            studentId: string | null;
-            cardId: string | null;
-            description: string;
-            createdAt: string;
-          }>;
-        }>('/api/v1/admin/audit-logs?limit=100', { signal }).catch(() => ({ items: [] }))
+        items: Array<{
+          id: number;
+          actorUserId: number | null;
+          actorUsername: string | null;
+          actorRole: string | null;
+          action: string;
+          severity: 'INFO' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+          result: 'SUCCESS' | 'FAILED';
+          studentId: string | null;
+          cardId: string | null;
+          description: string;
+          createdAt: string;
+        }>;
+      }>('/api/v1/admin/audit-logs?limit=200', { signal }).catch(() => ({ items: [] }))
       : Promise.resolve({ items: [] }),
   ]);
 
@@ -1189,41 +1188,27 @@ export async function loadAdminDashboardData(
     status: tx.verifyStatus === 'FAILED' || tx.failureReason ? 'FAILED' : 'COMPLETED',
     description:
       tx.txType === 'TOP_UP'
-        ? `Nạp tiền vào ví (${tx.txCode.slice(0, 8)})`
+        ? 'Nạp tiền vào ví'
         : tx.orderId
           ? `Thanh toán đơn #${tx.orderId} · ${tx.verifyStatus}`
           : `Thanh toán thẻ · ${tx.verifyStatus}`,
     createdAt: tx.createdAt ?? new Date().toISOString(),
   }));
 
-  const cardById = new Map(cardsRes.map((c) => [c.cardId, c]));
-
-  const securityAudits: AuditEvent[] = (auditLogsRes.items ?? []).map((item) => ({
-    id: `audit-${item.id}`,
-    actorUserId: item.actorUsername ?? (item.actorUserId ? String(item.actorUserId) : 'system'),
-    studentId: item.studentId ?? '',
-    cardId: item.cardId ?? '',
-    action: item.action,
-    createdAt: item.createdAt,
-    description: item.description,
-  }));
-
-  const apduAudits: AuditEvent[] = apduLogsRes.map((log) => {
-    const card = log.cardId ? cardById.get(log.cardId) : undefined;
-    return {
-      id: `apdu-${log.id}`,
-      actorUserId: user ? String(user.id) : 'system',
-      studentId: card?.studentId ?? '',
-      cardId: log.cardId ?? '',
-      action: `APDU_${log.commandName}`,
-      createdAt: log.createdAt,
-      description: `${log.commandHexMasked} · SW=${log.statusWord}`,
-    };
-  });
-
-  const auditEvents: AuditEvent[] = [...securityAudits, ...apduAudits].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
+  const auditEvents: AuditEvent[] = (auditLogsRes.items ?? [])
+    .map((item) => ({
+      id: `audit-${item.id}`,
+      actorUserId: item.actorUsername ?? (item.actorUserId ? String(item.actorUserId) : 'system'),
+      actorRole: item.actorRole ?? null,
+      studentId: item.studentId ?? '',
+      cardId: item.cardId ?? '',
+      action: item.action,
+      severity: item.severity ?? 'INFO',
+      result: item.result ?? 'SUCCESS',
+      createdAt: item.createdAt,
+      description: item.description,
+    }))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   return {
     syncedAt: new Date().toISOString(),

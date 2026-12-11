@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { AdminAccount, AuthUser } from '../types/admin';
 import {
+  ACTION_FAILED_MESSAGE,
   BackendApiError,
   createAdminAccountApi,
   deleteAdminAccountApi,
@@ -172,14 +173,7 @@ export function AccountsPage({
       setFormOpen(false);
       setReloadKey((v) => v + 1);
     } catch (err) {
-      notifyApiError(err, 'Không thể lưu tài khoản.');
-      setFormError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể lưu tài khoản.',
-      );
+      notifyApiError(err);
     } finally {
       setSaving(false);
     }
@@ -198,14 +192,7 @@ export function AccountsPage({
       );
       setReloadKey((v) => v + 1);
     } catch (err) {
-      notifyApiError(err, 'Không thể thay đổi trạng thái tài khoản.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể thay đổi trạng thái tài khoản.',
-      );
+      notifyApiError(err);
     } finally {
       setBusyId(null);
     }
@@ -233,14 +220,7 @@ export function AccountsPage({
           setReloadKey((v) => v + 1);
           setConfirmDialog(null);
         } catch (err) {
-          notifyApiError(err, 'Không thể xóa tài khoản.');
-          setError(
-            err instanceof BackendApiError
-              ? `[${err.code}] ${err.message}`
-              : err instanceof Error
-                ? err.message
-                : 'Không thể xóa tài khoản.',
-          );
+          notifyApiError(err);
           setConfirmDialog(null);
         } finally {
           setBusyId(null);
@@ -289,11 +269,10 @@ export function AccountsPage({
             const firstErr = results.find((r) => r.status === 'rejected');
             const errObj = firstErr && firstErr.status === 'rejected' ? firstErr.reason : null;
             const errStatus = errObj instanceof BackendApiError ? errObj.status : undefined;
-            const errMsg = errObj instanceof Error ? errObj.message : 'Lỗi không xác định';
             pushToast({
               type: 'error',
               status: errStatus,
-              message: `Đã ${actionLabel} ${ok}/${results.length} tài khoản (${fail} thất bại: ${errMsg}).`,
+              message: ACTION_FAILED_MESSAGE,
             });
           }
           setSelectedIds(new Set());

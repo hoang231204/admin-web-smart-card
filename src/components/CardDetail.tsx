@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { Card, Student } from '../types/admin';
 import {
-  BackendApiError,
   DEFAULT_APPLET_AID,
   getCardPinStatusApi,
   notifyApiError,
@@ -143,14 +142,7 @@ export function CardDetail({
       setPendingAction(null);
       onCardUpdated(msg);
     } catch (err) {
-      notifyApiError(err, 'Không thể cập nhật trạng thái thẻ.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không thể cập nhật trạng thái thẻ.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }
@@ -165,14 +157,7 @@ export function CardDetail({
       notifyApiSuccess(msg);
       onCardUpdated(msg);
     } catch (err) {
-      notifyApiError(err, 'Thử cấp lại thẻ thất bại.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Thử cấp lại thẻ thất bại.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }
@@ -187,14 +172,7 @@ export function CardDetail({
       setSimResult(text);
       notifyApiSuccess(`Đã quét thẻ ${card.cardNumber} thành công.`);
     } catch (err) {
-      notifyApiError(err, 'Quét thẻ thất bại.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Quét thẻ thất bại.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }
@@ -209,14 +187,7 @@ export function CardDetail({
       setSimResult(text);
       notifyApiSuccess(`Đã kiểm tra trạng thái PIN của thẻ ${card.cardNumber}.`);
     } catch (err) {
-      notifyApiError(err, 'Không kiểm tra được trạng thái PIN.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không kiểm tra được trạng thái PIN.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }
@@ -231,14 +202,7 @@ export function CardDetail({
       setSimResult(`Đã reset thẻ · Mode: ${res.resetMode} · Trạng thái Simulator: ${res.simulatorStatus}`);
       notifyApiSuccess(`Đã reset phiên làm việc thẻ ${card.cardNumber}.`);
     } catch (err) {
-      notifyApiError(err, 'Reset thẻ thất bại.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Reset thẻ thất bại.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }
@@ -253,14 +217,7 @@ export function CardDetail({
       setSimResult(`Đã hủy session ${res.sessionId} · Trạng thái Simulator: ${res.simulatorStatus}`);
       notifyApiSuccess(`Đã hủy session Simulator của thẻ ${card.cardNumber}.`);
     } catch (err) {
-      notifyApiError(err, 'Hủy session thất bại.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Hủy session thất bại.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }
@@ -283,14 +240,7 @@ export function CardDetail({
       });
       notifyApiSuccess(`Đã đọc hồ sơ & ảnh trực tiếp từ thẻ ${card.cardNumber} (không cần PIN).`);
     } catch (err) {
-      notifyApiError(err, 'Không đọc được dữ liệu trên thẻ.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Không đọc được dữ liệu trên thẻ.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }
@@ -321,14 +271,7 @@ export function CardDetail({
       notifyApiSuccess(`Đã đồng bộ hồ sơ & ảnh từ DB xuống thẻ ${card.cardNumber}.`);
       onCardUpdated(`Đã đồng bộ hồ sơ xuống thẻ ${card.cardNumber}.`);
     } catch (err) {
-      notifyApiError(err, 'Đồng bộ hồ sơ xuống thẻ thất bại.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Đồng bộ hồ sơ xuống thẻ thất bại.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }
@@ -347,14 +290,7 @@ export function CardDetail({
       setOnChipData((prev) => (prev ? { ...prev, photoBase64: null, photoBytes: 0 } : null));
       notifyApiSuccess(`Đã xóa ảnh trên thẻ ${card.cardNumber} (CLEAR_PHOTO).`);
     } catch (err) {
-      notifyApiError(err, 'Xóa ảnh trên thẻ thất bại.');
-      setError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Xóa ảnh trên thẻ thất bại.',
-      );
+      notifyApiError(err);
     } finally {
       setBusy(false);
     }

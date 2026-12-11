@@ -114,9 +114,12 @@ export interface Transaction {
 export interface AuditEvent {
   id: string;
   actorUserId: string;
+  actorRole?: string | null;
   studentId: string;
   cardId: string;
   action: string;
+  severity?: 'INFO' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  result?: 'SUCCESS' | 'FAILED';
   createdAt: string;
   description: string;
 }

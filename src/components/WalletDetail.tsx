@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Student, Transaction, Wallet } from '../types/admin';
 import {
-  BackendApiError,
+  ACTION_FAILED_MESSAGE,
   createVnpayDepositApi,
   getVnpayDepositStatusApi,
   notifyApiError,
@@ -25,7 +25,6 @@ export function WalletDetail({
   onTopUpDone: (notice: string) => void;
 }) {
   const [amountInput, setAmountInput] = useState('50000');
-  const [pinInput, setPinInput] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
@@ -47,7 +46,7 @@ export function WalletDetail({
             onTopUpDone(msg);
           } else if (res.status === 'FAILED' || res.status === 'EXPIRED') {
             setPendingVnpTxnRef(null);
-            notifyApiError(new Error(`Giao dịch VNPay ${res.txnRef}: ${res.status}`));
+            notifyApiError(new Error(ACTION_FAILED_MESSAGE), ACTION_FAILED_MESSAGE);
           }
         })
         .catch(() => undefined);
@@ -70,14 +69,7 @@ export function WalletDetail({
       notifyApiSuccess(`Đã tạo lệnh nạp VNPay ${res.txnRef}. Đang mở cổng thanh toán...`);
       window.open(res.paymentUrl, '_blank', 'noopener,noreferrer');
     } catch (e) {
-      notifyApiError(e, 'Không tạo được liên kết thanh toán VNPay.');
-      setErr(
-        e instanceof BackendApiError
-          ? `[${e.code}] ${e.message}`
-          : e instanceof Error
-            ? e.message
-            : 'Không tạo được liên kết thanh toán VNPay.',
-      );
+      notifyApiError(e);
     } finally {
       setBusy(false);
     }
@@ -99,31 +91,18 @@ export function WalletDetail({
       setErr('Số tiền nạp phải là số nguyên dương (VNĐ).');
       return;
     }
-    const pin = pinInput.trim();
-    if (!/^[0-9A-Za-z]{4,8}$/.test(pin)) {
-      setErr('Mã PIN thẻ sinh viên phải gồm 4–8 ký tự (chữ hoặc số).');
-      return;
-    }
     setBusy(true);
     setErr('');
     try {
-      const res = await topUpWalletApi(wallet.studentId, Math.floor(amount), pin, idempotencyKey);
+      const res = await topUpWalletApi(wallet.studentId, Math.floor(amount), idempotencyKey);
       const msg = res.idempotentReplay
         ? `Yêu cầu đã được xử lý trước đó (${res.txCode}). Số dư: ${formatMoney(String(res.balanceAfter))}.`
         : `Đã nạp ${formatMoney(String(res.amount))} vào ví ${res.studentId}. Số dư mới: ${formatMoney(String(res.balanceAfter))}.`;
-      setPinInput('');
       regenerateKey();
       notifyApiSuccess(msg);
       onTopUpDone(msg);
     } catch (e) {
-      notifyApiError(e, 'Nạp tiền thất bại.');
-      setErr(
-        e instanceof BackendApiError
-          ? `[${e.code}] ${e.message}`
-          : e instanceof Error
-            ? e.message
-            : 'Nạp tiền thất bại.',
-      );
+      notifyApiError(e);
     } finally {
       setBusy(false);
     }
@@ -164,18 +143,6 @@ export function WalletDetail({
               }}
             />
           </label>
-          <label>
-            Mã PIN thẻ sinh viên (bắt buộc xác thực thẻ trước khi ghi sổ)
-            <input
-              type="password"
-              required
-              minLength={4}
-              maxLength={8}
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="Nhập PIN thẻ (4–8 ký tự)…"
-            />
-          </label>
           {err && (
             <p className="form-error" role="alert">
               {err}
@@ -183,7 +150,7 @@ export function WalletDetail({
           )}
           <div className="form-actions">
             <button type="submit" className="primary-button" disabled={busy}>
-              {busy ? 'Đang xác thực PIN & nạp…' : 'Xác thực PIN & Nạp ví'}
+              {busy ? 'Đang nạp ví…' : 'Nạp ví trực tiếp'}
             </button>
             <button
               type="button"

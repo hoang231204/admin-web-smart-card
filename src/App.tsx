@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { AdminDashboardData, AdminSection, AuthUser } from './types/admin';
 import {
+  ACTION_FAILED_MESSAGE,
   BackendApiError,
   clearAuthSession,
   deleteCardApi,
@@ -21,7 +22,6 @@ import {
 import {
   formatDate,
   formatMoney,
-  getAuditCategory,
   getAuditSeverity,
   getStatusLabel,
 } from './utils/format';
@@ -114,8 +114,8 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'security',
-    path: '/logs',
-    label: 'Logs',
+    path: '/audit',
+    label: 'Audit',
     group: 'system',
     requiredPermission: 'apdu_log_view',
     icon: (p) => <ShieldIcon {...p} />,
@@ -460,12 +460,10 @@ export default function App() {
           } else {
             const errObj = firstErr && firstErr.status === 'rejected' ? firstErr.reason : null;
             const errStatus = errObj instanceof BackendApiError ? errObj.status : undefined;
-            const errReason =
-              errObj instanceof Error ? errObj.message : 'Lỗi không xác định';
             pushToast({
               type: 'error',
               status: errStatus,
-              message: `Đã ${actionLabel} ${ok}/${results.length} mục (${fail} thất bại: ${errReason}).`,
+              message: ACTION_FAILED_MESSAGE,
             });
           }
           setSelectedIds(new Set());
@@ -845,21 +843,32 @@ export default function App() {
         page,
         size,
         text: (item) =>
-          `${item.action} ${item.description} ${studentsById.get(item.studentId)?.studentCode ?? ''}`,
-        status: (item) => getAuditCategory(item.action),
+          `${item.actorUserId} ${item.action} ${item.description} ${studentsById.get(item.studentId)?.studentCode ?? ''}`,
+        status: (item) => item.result ?? 'SUCCESS',
         compare: sort === 'newest' ? (a, b) => b.createdAt.localeCompare(a.createdAt) : undefined,
       });
       count = result.total;
       rowKeys = result.items.map((item) => item.id);
-      headings = ['Ngày', 'Mức độ', 'Sự kiện', 'Sinh viên', 'Mô tả'];
+      headings = ['Thời gian', 'Tài khoản', 'Thao tác', 'Kết quả', 'Mức độ', 'Mô tả', 'Chi tiết'];
       rows = result.items.map((item) => [
         formatDate(item.createdAt),
-        <Badge key="sev" value={getAuditSeverity(item.action)} />,
+        <span className="mono" key="actor">
+          {item.actorUserId}
+        </span>,
         <span className="mono" key="act-name">
           {item.action}
         </span>,
-        studentsById.get(item.studentId)?.studentCode ?? '—',
+        <Badge key="res" value={item.result ?? 'SUCCESS'} />,
+        <Badge key="sev" value={item.severity ?? getAuditSeverity(item.action)} />,
         item.description,
+        <RowActions
+          key="act"
+          disabled={actionBusy}
+          showLock={false}
+          showEdit={false}
+          showDelete={false}
+          onDetail={() => setDetail(item.id)}
+        />,
       ]);
     }
   }
@@ -875,14 +884,13 @@ export default function App() {
           : section === 'transactions'
             ? ['ALL', 'TOP_UP', 'PAYMENT']
             : section === 'security'
-              ? ['ALL', 'SECURITY', 'CARD', 'STUDENT']
+              ? ['ALL', 'SUCCESS', 'FAILED']
               : [];
 
   const filterOptionLabel = (item: string) => {
     if (item === 'ALL') return 'Tất cả';
-    if (item === 'SECURITY') return 'Sự kiện bảo mật';
-    if (item === 'CARD') return 'Vòng đời thẻ';
-    if (item === 'STUDENT') return 'Hồ sơ sinh viên';
+    if (item === 'SUCCESS') return 'Thành công';
+    if (item === 'FAILED') return 'Thất bại';
     return getStatusLabel(item);
   };
 
@@ -999,10 +1007,8 @@ export default function App() {
           ) : data && section === 'orders' ? (
             <OrdersPage
               students={data.students}
-              cards={data.cards}
               studentsById={studentsById}
               currentUser={authUser}
-              onPaymentCompleted={() => setRefresh((v) => v + 1)}
             />
           ) : data && section === 'accounts' ? (
             <AccountsPage currentUser={authUser} />
