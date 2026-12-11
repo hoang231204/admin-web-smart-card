@@ -4,10 +4,14 @@ import type {
   AdminAccount,
   AdminDashboardData,
   AdminRoleItem,
+  AttendanceStats,
   AuditEvent,
   AuthUser,
   Card,
   CardStatus,
+  ClassRoom,
+  ClassRoomSummary,
+  ClassStudentAttendance,
   OrderItemRecord,
   PaginatedResult,
   Student,
@@ -489,6 +493,96 @@ export async function updateAdminAccountStatusApi(
 
 export async function deleteAdminAccountApi(id: number): Promise<{ deleted: boolean }> {
   return requestBackend<{ deleted: boolean }>(`/api/v1/admin/users/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+// ============================================================
+// ATTENDANCE / CLASSROOMS APIs (TEACHER & ADMIN)
+// ============================================================
+
+export interface AttendanceStudentUploadInput {
+  studentCode: string;
+  fullName: string;
+  className?: string | null;
+  cardNumber?: string | null;
+}
+
+export async function listClassroomsApi(
+  params: { date?: string; search?: string } = {},
+  signal?: AbortSignal,
+): Promise<ClassRoomSummary[]> {
+  const qs = new URLSearchParams();
+  if (params.date?.trim()) qs.set('date', params.date.trim());
+  if (params.search?.trim()) qs.set('search', params.search.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestBackend<ClassRoomSummary[]>(`/api/v1/admin/attendance/classrooms${suffix}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function createClassroomApi(payload: {
+  name: string;
+  room: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  lateGraceMinutes?: number;
+  students: AttendanceStudentUploadInput[];
+}): Promise<ClassRoom> {
+  return requestBackend<ClassRoom>('/api/v1/admin/attendance/classrooms', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function getClassroomDetailApi(
+  classroomId: number,
+  signal?: AbortSignal,
+): Promise<ClassRoom> {
+  return requestBackend<ClassRoom>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function importClassroomStudentsApi(
+  classroomId: number,
+  students: AttendanceStudentUploadInput[],
+): Promise<{
+  addedCount: number;
+  skippedCount: number;
+  classroom: ClassRoom;
+}> {
+  return requestBackend(`/api/v1/admin/attendance/classrooms/${classroomId}/students/import`, {
+    method: 'POST',
+    body: { students },
+  });
+}
+
+export async function tapClassroomAttendanceApi(
+  classroomId: number,
+  payload: {
+    phase: 'CHECK_IN' | 'CHECK_OUT';
+    studentCode?: string;
+    cardId?: string;
+    cardNumber?: string;
+    tapTime?: string;
+  },
+): Promise<{
+  record: ClassStudentAttendance;
+  cardVerifiedByChip: boolean;
+  stats: AttendanceStats;
+}> {
+  return requestBackend(`/api/v1/admin/attendance/classrooms/${classroomId}/tap`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function deleteClassroomApi(classroomId: number): Promise<{ deleted: boolean }> {
+  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {
     method: 'DELETE',
   });
 }
@@ -1190,8 +1284,8 @@ export async function loadAdminDashboardData(
       tx.txType === 'TOP_UP'
         ? 'Nạp tiền vào ví'
         : tx.orderId
-          ? `Thanh toán đơn #${tx.orderId} · ${tx.verifyStatus}`
-          : `Thanh toán thẻ · ${tx.verifyStatus}`,
+          ? `Thanh toán đơn #${tx.orderId}`
+          : 'Thanh toán thẻ',
     createdAt: tx.createdAt ?? new Date().toISOString(),
   }));
 

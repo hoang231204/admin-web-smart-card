@@ -558,10 +558,11 @@ export function AccountsPage({
                 Vai trò
                 <select
                   value={role}
-                  onChange={(e) => setRole(e.target.value as 'ADMIN' | 'OPERATOR')}
+                  onChange={(e) => setRole(e.target.value)}
                 >
                   <option value="ADMIN">Quản trị viên (ADMIN)</option>
                   <option value="OPERATOR">Vận hành (OPERATOR)</option>
+                  <option value="TEACHER">Giáo viên (TEACHER)</option>
                 </select>
               </label>
 

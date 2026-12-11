@@ -115,20 +115,38 @@ export interface Transaction {
 export type AttendanceCheckInStatus = 'ON_TIME' | 'LATE' | 'ABSENT';
 export type AttendanceCheckOutStatus = 'CHECKED_OUT' | 'LEFT_EARLY' | 'NOT_CHECKED_OUT';
 
+export interface AttendanceStats {
+  total: number;
+  onTime: number;
+  late: number;
+  absent: number;
+  checkedOut: number;
+  leftEarly: number;
+  completed: number;
+  present: number;
+  attendanceRate: number;
+}
+
 export interface ClassStudentAttendance {
+  id?: number;
+  classroomId?: number;
   studentCode: string;
   fullName: string;
-  className?: string;
-  cardNumber?: string;
+  className?: string | null;
+  cardNumber?: string | null;
+  cardId?: string | null;
   checkInTime: string | null;
   checkInStatus: AttendanceCheckInStatus;
   lateMinutes?: number;
+  checkInCounter?: number | null;
   checkOutTime: string | null;
   checkOutStatus: AttendanceCheckOutStatus;
+  checkOutCounter?: number | null;
+  completed: boolean;
 }
 
-export interface ClassRoom {
-  id: string;
+export interface ClassRoomSummary {
+  id: number;
   name: string;
   room: string;
   date: string; // YYYY-MM-DD
@@ -137,7 +155,11 @@ export interface ClassRoom {
   lateGraceMinutes: number;
   teacherId: number;
   teacherUsername: string;
+  stats: AttendanceStats;
   createdAt: string;
+}
+
+export interface ClassRoom extends ClassRoomSummary {
   students: ClassStudentAttendance[];
 }
 

@@ -1030,11 +1030,7 @@ export default function App() {
           ) : data && section === 'overview' ? (
             <OverviewPage data={data} studentsById={studentsById} />
           ) : data && section === 'attendance' ? (
-            <AttendancePage
-              currentUser={authUser}
-              systemStudents={data.students}
-              systemCards={data.cards}
-            />
+            <AttendancePage currentUser={authUser} />
           ) : data && section === 'orders' ? (
             <OrdersPage
               students={data.students}

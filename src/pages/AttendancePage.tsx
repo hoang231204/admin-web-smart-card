@@ -1,18 +1,25 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import * as XLSX from 'xlsx';
 import type {
   AttendanceCheckInStatus,
   AuthUser,
-  Card,
   ClassRoom,
-  ClassStudentAttendance,
-  Student,
+  ClassRoomSummary,
 } from '../types/admin';
-import { notifyApiSuccess } from '../services/api';
+import {
+  BackendApiError,
+  createClassroomApi,
+  deleteClassroomApi,
+  getClassroomDetailApi,
+  importClassroomStudentsApi,
+  listClassroomsApi,
+  notifyApiError,
+  notifyApiSuccess,
+  tapClassroomAttendanceApi,
+  type AttendanceStudentUploadInput,
+} from '../services/api';
 import { Badge } from '../components/Badge';
 import { DataTable } from '../components/DataTable';
-
-const STORAGE_KEY = 'ssc_teacher_classrooms_v1';
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -24,184 +31,6 @@ function parseTimeToMinutes(hhmm: string): number {
   return h * 60 + m;
 }
 
-function buildSeedClassrooms(
-  currentUser: AuthUser | null,
-  systemStudents: Student[],
-  systemCards: Card[],
-): ClassRoom[] {
-  const ownerId = currentUser?.id ?? 1;
-  const ownerUsername = currentUser?.username ?? 'teacher';
-  const today = todayIso();
-
-  const cardByStudent = new Map(
-    systemCards
-      .filter((c) => c.studentId && c.isCurrent)
-      .map((c) => [c.studentId as string, c.cardNumber]),
-  );
-
-  const firstRealStudent = systemStudents[0];
-  const sampleStudents1: ClassStudentAttendance[] = [
-    {
-      studentCode: firstRealStudent?.studentCode ?? 'CT070300',
-      fullName: firstRealStudent?.fullName ?? 'Nguyễn Thị A',
-      className: firstRealStudent?.className ?? 'CT7C',
-      cardNumber:
-        (firstRealStudent ? cardByStudent.get(firstRealStudent.id) : undefined) ?? 'SSC-2026-000001',
-      checkInTime: '06:56:12',
-      checkInStatus: 'ON_TIME',
-      lateMinutes: 0,
-      checkOutTime: '09:32:05',
-      checkOutStatus: 'CHECKED_OUT',
-    },
-    {
-      studentCode: 'CT070301',
-      fullName: 'Trần Văn Bình',
-      className: 'CT7C',
-      cardNumber: 'SSC-2026-000002',
-      checkInTime: '07:03:40',
-      checkInStatus: 'ON_TIME',
-      lateMinutes: 0,
-      checkOutTime: '09:30:18',
-      checkOutStatus: 'CHECKED_OUT',
-    },
-    {
-      studentCode: 'CT070302',
-      fullName: 'Lê Minh Châu',
-      className: 'CT7C',
-      cardNumber: 'SSC-2026-000003',
-      checkInTime: '07:18:25',
-      checkInStatus: 'LATE',
-      lateMinutes: 18,
-      checkOutTime: '09:31:10',
-      checkOutStatus: 'CHECKED_OUT',
-    },
-    {
-      studentCode: 'CT070303',
-      fullName: 'Phạm Quốc Dũng',
-      className: 'CT7C',
-      cardNumber: 'SSC-2026-000004',
-      checkInTime: '07:14:09',
-      checkInStatus: 'LATE',
-      lateMinutes: 14,
-      checkOutTime: '09:05:00',
-      checkOutStatus: 'LEFT_EARLY',
-    },
-    {
-      studentCode: 'CT070304',
-      fullName: 'Hoàng Thu Hà',
-      className: 'CT7C',
-      cardNumber: 'SSC-2026-000005',
-      checkInTime: null,
-      checkInStatus: 'ABSENT',
-      lateMinutes: 0,
-      checkOutTime: null,
-      checkOutStatus: 'NOT_CHECKED_OUT',
-    },
-  ];
-
-  const sampleStudents2: ClassStudentAttendance[] = [
-    {
-      studentCode: 'AT180101',
-      fullName: 'Vũ Đức Hải',
-      className: 'AT18A',
-      cardNumber: 'SSC-2026-000011',
-      checkInTime: '13:25:10',
-      checkInStatus: 'ON_TIME',
-      lateMinutes: 0,
-      checkOutTime: null,
-      checkOutStatus: 'NOT_CHECKED_OUT',
-    },
-    {
-      studentCode: 'AT180102',
-      fullName: 'Đỗ Ngọc Lan',
-      className: 'AT18A',
-      cardNumber: 'SSC-2026-000012',
-      checkInTime: '13:47:30',
-      checkInStatus: 'LATE',
-      lateMinutes: 17,
-      checkOutTime: null,
-      checkOutStatus: 'NOT_CHECKED_OUT',
-    },
-    {
-      studentCode: 'AT180103',
-      fullName: 'Ngô Quang Minh',
-      className: 'AT18A',
-      cardNumber: 'SSC-2026-000013',
-      checkInTime: null,
-      checkInStatus: 'ABSENT',
-      lateMinutes: 0,
-      checkOutTime: null,
-      checkOutStatus: 'NOT_CHECKED_OUT',
-    },
-  ];
-
-  return [
-    {
-      id: 'cls-seed-1',
-      name: 'Lập trình nhúng & Thẻ thông minh (L01)',
-      room: 'P.302 - Nhà A2',
-      date: today,
-      startTime: '07:00',
-      endTime: '09:30',
-      lateGraceMinutes: 10,
-      teacherId: ownerId,
-      teacherUsername: ownerUsername,
-      createdAt: new Date().toISOString(),
-      students: sampleStudents1,
-    },
-    {
-      id: 'cls-seed-2',
-      name: 'An toàn hệ thống thông tin (N02)',
-      room: 'P.205 - Nhà B1',
-      date: today,
-      startTime: '13:30',
-      endTime: '16:00',
-      lateGraceMinutes: 10,
-      teacherId: ownerId,
-      teacherUsername: ownerUsername,
-      createdAt: new Date(Date.now() - 3600_000).toISOString(),
-      students: sampleStudents2,
-    },
-  ];
-}
-
-function loadClassroomsFromStorage(
-  currentUser: AuthUser | null,
-  systemStudents: Student[],
-  systemCards: Card[],
-): ClassRoom[] {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as ClassRoom[];
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
-      }
-    }
-  } catch {
-    // Fallback to seed data
-  }
-  const seeded = buildSeedClassrooms(currentUser, systemStudents, systemCards);
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
-  } catch {
-    // Ignore storage quota errors
-  }
-  return seeded;
-}
-
-function computeStats(students: ClassStudentAttendance[]) {
-  const total = students.length;
-  const onTime = students.filter((s) => s.checkInStatus === 'ON_TIME').length;
-  const late = students.filter((s) => s.checkInStatus === 'LATE').length;
-  const absent = students.filter((s) => s.checkInStatus === 'ABSENT').length;
-  const checkedOut = students.filter((s) => s.checkOutStatus === 'CHECKED_OUT').length;
-  const leftEarly = students.filter((s) => s.checkOutStatus === 'LEFT_EARLY').length;
-  const present = onTime + late;
-  const attendanceRate = total > 0 ? Math.round((present / total) * 100) : 0;
-  return { total, onTime, late, absent, checkedOut, leftEarly, present, attendanceRate };
-}
-
 function normalizeColKey(key: string): string {
   return key
     .normalize('NFD')
@@ -210,10 +39,7 @@ function normalizeColKey(key: string): string {
     .replace(/[^a-z0-9]/g, '');
 }
 
-async function parseStudentsFromExcelFile(
-  file: File,
-  cardByStudentCode: Map<string, string>,
-): Promise<ClassStudentAttendance[]> {
+async function parseStudentsFromExcelFile(file: File): Promise<AttendanceStudentUploadInput[]> {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: 'array' });
   const firstSheetName = workbook.SheetNames[0];
@@ -227,7 +53,7 @@ async function parseStudentsFromExcelFile(
     throw new Error('File Excel trống, không tìm thấy dòng sinh viên nào.');
   }
 
-  const parsed: ClassStudentAttendance[] = [];
+  const parsed: AttendanceStudentUploadInput[] = [];
   const seenCodes = new Set<string>();
 
   for (const row of rawRows) {
@@ -259,7 +85,6 @@ async function parseStudentsFromExcelFile(
       normalized.sothe ||
       normalized.mathe ||
       normalized.cardnumber ||
-      cardByStudentCode.get(studentCode.toUpperCase()) ||
       '';
 
     if (!studentCode || !fullName) continue;
@@ -270,13 +95,8 @@ async function parseStudentsFromExcelFile(
     parsed.push({
       studentCode: upperCode,
       fullName,
-      className: className || undefined,
-      cardNumber: cardNumber || undefined,
-      checkInTime: null,
-      checkInStatus: 'ABSENT',
-      lateMinutes: 0,
-      checkOutTime: null,
-      checkOutStatus: 'NOT_CHECKED_OUT',
+      className: className || null,
+      cardNumber: cardNumber || null,
     });
   }
 
@@ -291,9 +111,8 @@ async function parseStudentsFromExcelFile(
 
 function downloadExcelTemplate() {
   const sampleData = [
-    { MaSV: 'CT070300', HoTen: 'Nguyễn Thị A', LopHanhChinh: 'CT7C', SoThe: 'SSC-2026-000001' },
-    { MaSV: 'CT070305', HoTen: 'Nguyễn Minh Khôi', LopHanhChinh: 'CT7C', SoThe: 'SSC-2026-000006' },
-    { MaSV: 'CT070306', HoTen: 'Trần Thảo Vy', LopHanhChinh: 'CT7C', SoThe: 'SSC-2026-000007' },
+    { MaSV: 'CT070300', HoTen: 'Nguyễn Thị A', LopHanhChinh: 'CT7C', SoThe: '' },
+    { MaSV: 'CT070301', HoTen: 'Trần Văn B', LopHanhChinh: 'CT7C', SoThe: '' },
   ];
   const worksheet = XLSX.utils.json_to_sheet(sampleData);
   const workbook = XLSX.utils.book_new();
@@ -322,6 +141,7 @@ function exportAttendanceReport(classroom: ClassRoom) {
         : s.checkOutStatus === 'LEFT_EARLY'
           ? 'Về sớm'
           : 'Chưa ra',
+    HoanThanhBuoiHoc: s.completed ? 'Có (true)' : 'Chưa (false)',
   }));
   const worksheet = XLSX.utils.json_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
@@ -330,27 +150,27 @@ function exportAttendanceReport(classroom: ClassRoom) {
   XLSX.writeFile(workbook, `diem_danh_${safeName}_${classroom.date}.xlsx`);
 }
 
-export function AttendancePage({
-  currentUser,
-  systemStudents,
-  systemCards,
-}: {
-  currentUser: AuthUser | null;
-  systemStudents: Student[];
-  systemCards: Card[];
-}) {
-  const [classrooms, setClassrooms] = useState<ClassRoom[]>(() =>
-    loadClassroomsFromStorage(currentUser, systemStudents, systemCards),
-  );
-  const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
+export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }) {
+  const isAdmin = currentUser?.role === 'ADMIN';
 
-  // List filters
+  // List state
+  const [classrooms, setClassrooms] = useState<ClassRoomSummary[]>([]);
+  const [listLoading, setListLoading] = useState(true);
+  const [listError, setListError] = useState('');
   const [classSearch, setClassSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [classDateFilter, setClassDateFilter] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // Detail filters
+  // Detail state
+  const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
+  const [selectedClass, setSelectedClass] = useState<ClassRoom | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceCheckInStatus>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceCheckInStatus | 'COMPLETED'>('ALL');
+  const [tapBusyCode, setTapBusyCode] = useState<string | null>(null);
+  const [importingBusy, setImportingBusy] = useState(false);
 
   // Create classroom modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -360,63 +180,90 @@ export function AttendancePage({
   const [startTimeInput, setStartTimeInput] = useState('07:00');
   const [endTimeInput, setEndTimeInput] = useState('09:30');
   const [graceInput, setGraceInput] = useState('10');
-  const [importedStudents, setImportedStudents] = useState<ClassStudentAttendance[]>([]);
+  const [importedStudents, setImportedStudents] = useState<AttendanceStudentUploadInput[]>([]);
   const [importFileName, setImportFileName] = useState('');
+  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
-  const cardByStudentCode = useMemo(() => {
-    const map = new Map<string, string>();
-    const studentCodeById = new Map(systemStudents.map((s) => [s.id, s.studentCode.toUpperCase()]));
-    for (const c of systemCards) {
-      if (c.studentId && c.isCurrent) {
-        const code = studentCodeById.get(c.studentId) ?? c.studentId.toUpperCase();
-        map.set(code, c.cardNumber);
-      }
-    }
-    return map;
-  }, [systemStudents, systemCards]);
+  const appendExcelRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(classrooms));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [classrooms]);
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(classSearch);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [classSearch]);
 
-  // Mỗi giáo viên chỉ xem được các lớp do chính mình tạo (ADMIN xem được tất cả)
-  const isAdmin = currentUser?.role === 'ADMIN';
-  const visibleClassrooms = useMemo(() => {
-    const owned = isAdmin
-      ? classrooms
-      : classrooms.filter(
-          (c) =>
-            c.teacherUsername.toLowerCase() === (currentUser?.username ?? '').toLowerCase() ||
-            c.teacherId === currentUser?.id,
+  // Load classroom list from API
+  useEffect(() => {
+    const controller = new AbortController();
+    setListLoading(true);
+    setListError('');
+    listClassroomsApi(
+      {
+        date: classDateFilter || undefined,
+        search: debouncedSearch || undefined,
+      },
+      controller.signal,
+    )
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setClassrooms(list);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setListError(
+          err instanceof BackendApiError
+            ? `[${err.code}] ${err.message}`
+            : err instanceof Error
+              ? err.message
+              : 'Không tải được danh sách lớp học.',
         );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setListLoading(false);
+      });
+    return () => controller.abort();
+  }, [classDateFilter, debouncedSearch, reloadKey]);
 
-    return owned.filter((c) => {
-      if (classDateFilter && c.date !== classDateFilter) return false;
-      if (classSearch.trim()) {
-        const q = classSearch.trim().toLowerCase();
-        const hay = `${c.name} ${c.room} ${c.teacherUsername}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [classrooms, isAdmin, currentUser, classDateFilter, classSearch]);
-
-  const selectedClass = useMemo(
-    () => visibleClassrooms.find((c) => c.id === selectedClassId) ?? null,
-    [visibleClassrooms, selectedClassId],
-  );
+  // Load selected classroom detail from API
+  useEffect(() => {
+    if (selectedClassId === null) {
+      setSelectedClass(null);
+      return;
+    }
+    const controller = new AbortController();
+    setDetailLoading(true);
+    setDetailError('');
+    getClassroomDetailApi(selectedClassId, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted) {
+          setSelectedClass(detail);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setDetailError(
+          err instanceof BackendApiError
+            ? `[${err.code}] ${err.message}`
+            : err instanceof Error
+              ? err.message
+              : 'Không tải được chi tiết điểm danh lớp học.',
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDetailLoading(false);
+      });
+    return () => controller.abort();
+  }, [selectedClassId, reloadKey]);
 
   async function handleCreateModalExcelChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setFormError('');
     try {
-      const parsed = await parseStudentsFromExcelFile(file, cardByStudentCode);
+      const parsed = await parseStudentsFromExcelFile(file);
       setImportedStudents(parsed);
       setImportFileName(file.name);
       notifyApiSuccess(`Đã đọc ${parsed.length} sinh viên từ file ${file.name}.`);
@@ -427,8 +274,9 @@ export function AttendancePage({
     }
   }
 
-  function handleCreateClassSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleCreateClassSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (saving) return;
     const trimmedName = nameInput.trim();
     const trimmedRoom = roomInput.trim();
     if (!trimmedName || !trimmedRoom) {
@@ -440,37 +288,142 @@ export function AttendancePage({
       return;
     }
 
-    const grace = Math.max(0, Math.min(60, Number(graceInput) || 10));
-    const newClass: ClassRoom = {
-      id: `cls-${Date.now()}`,
-      name: trimmedName,
-      room: trimmedRoom,
-      date: dateInput || todayIso(),
-      startTime: startTimeInput,
-      endTime: endTimeInput,
-      lateGraceMinutes: grace,
-      teacherId: currentUser?.id ?? 0,
-      teacherUsername: currentUser?.username ?? 'teacher',
-      createdAt: new Date().toISOString(),
-      students: importedStudents,
-    };
-
-    setClassrooms((prev) => [newClass, ...prev]);
-    setCreateOpen(false);
-    setNameInput('');
-    setRoomInput('');
-    setImportedStudents([]);
-    setImportFileName('');
+    setSaving(true);
     setFormError('');
-    setSelectedClassId(newClass.id);
-    notifyApiSuccess(`Đã tạo lớp "${newClass.name}" với ${newClass.students.length} sinh viên.`);
+    try {
+      const created = await createClassroomApi({
+        name: trimmedName,
+        room: trimmedRoom,
+        date: dateInput || todayIso(),
+        startTime: startTimeInput,
+        endTime: endTimeInput,
+        lateGraceMinutes: Math.max(0, Math.min(60, Number(graceInput) || 10)),
+        students: importedStudents,
+      });
+      setCreateOpen(false);
+      setNameInput('');
+      setRoomInput('');
+      setImportedStudents([]);
+      setImportFileName('');
+      setSelectedClassId(created.id);
+      setSelectedClass(created);
+      setReloadKey((k) => k + 1);
+      notifyApiSuccess(`Đã tạo lớp "${created.name}" (${created.students.length} sinh viên).`);
+    } catch (err) {
+      notifyApiError(err, 'Tạo lớp học thất bại.');
+      setFormError(
+        err instanceof BackendApiError
+          ? `[${err.code}] ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : 'Tạo lớp học thất bại.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleAppendExcelToSelectedClass(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !selectedClass || importingBusy) return;
+    setImportingBusy(true);
+    try {
+      const incoming = await parseStudentsFromExcelFile(file);
+      const res = await importClassroomStudentsApi(selectedClass.id, incoming);
+      setSelectedClass(res.classroom);
+      setReloadKey((k) => k + 1);
+      notifyApiSuccess(
+        res.addedCount > 0
+          ? `Đã thêm ${res.addedCount} sinh viên mới từ ${file.name} (bỏ qua ${res.skippedCount} trùng).`
+          : 'Tất cả sinh viên trong file đã tồn tại trong lớp.',
+      );
+    } catch (err) {
+      notifyApiError(err, 'Import sinh viên từ Excel thất bại.');
+    } finally {
+      setImportingBusy(false);
+    }
+  }
+
+  async function handleTapAttendance(studentCode: string, phase: 'CHECK_IN' | 'CHECK_OUT') {
+    if (!selectedClass || tapBusyCode) return;
+    setTapBusyCode(`${studentCode}:${phase}`);
+    try {
+      const res = await tapClassroomAttendanceApi(selectedClass.id, {
+        phase,
+        studentCode,
+      });
+      setSelectedClass((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          stats: res.stats,
+          students: prev.students.map((s) =>
+            s.studentCode === res.record.studentCode ? res.record : s,
+          ),
+        };
+      });
+      setReloadKey((k) => k + 1);
+      const chipNote = res.cardVerifiedByChip ? ' · Đã xác minh ECDSA trên chip' : '';
+      const completedNote = res.record.completed ? ' · Hoàn thành buổi học!' : '';
+      notifyApiSuccess(
+        phase === 'CHECK_IN'
+          ? `Điểm danh ĐẦU GIỜ ${studentCode} (${res.record.checkInTime})${chipNote}`
+          : `Điểm danh CUỐI GIỜ ${studentCode} (${res.record.checkOutTime})${chipNote}${completedNote}`,
+      );
+    } catch (err) {
+      notifyApiError(err, 'Điểm danh thất bại.');
+    } finally {
+      setTapBusyCode(null);
+    }
+  }
+
+  async function handleDeleteClassroom(cls: ClassRoomSummary) {
+    if (!window.confirm(`Xác nhận xóa lớp học "${cls.name}" và toàn bộ kết quả điểm danh của lớp này?`)) {
+      return;
+    }
+    try {
+      await deleteClassroomApi(cls.id);
+      if (selectedClassId === cls.id) {
+        setSelectedClassId(null);
+        setSelectedClass(null);
+      }
+      setReloadKey((k) => k + 1);
+      notifyApiSuccess(`Đã xóa lớp học "${cls.name}".`);
+    } catch (err) {
+      notifyApiError(err, 'Xóa lớp học thất bại.');
+    }
   }
 
   // ==================== VIEW 2: CHI TIẾT LỚP HỌC & ĐIỂM DANH ====================
-  if (selectedClass) {
-    const stats = computeStats(selectedClass.students);
+  if (selectedClassId !== null) {
+    if (detailLoading && !selectedClass) {
+      return (
+        <div className="panel load-state" role="status">
+          Đang tải chi tiết điểm danh lớp học…
+        </div>
+      );
+    }
+    if (detailError || !selectedClass) {
+      return (
+        <section className="panel" style={{ padding: 20 }}>
+          <p className="form-error" role="alert">
+            {detailError || 'Không tìm thấy lớp học.'}
+          </p>
+          <button type="button" className="refresh" onClick={() => setSelectedClassId(null)}>
+            ← Quay lại danh sách lớp
+          </button>
+        </section>
+      );
+    }
+
+    const stats = selectedClass.stats;
     const filteredStudents = selectedClass.students.filter((s) => {
-      if (statusFilter !== 'ALL' && s.checkInStatus !== statusFilter) return false;
+      if (statusFilter === 'COMPLETED') {
+        if (!s.completed) return false;
+      } else if (statusFilter !== 'ALL' && s.checkInStatus !== statusFilter) {
+        return false;
+      }
       if (studentSearch.trim()) {
         const q = studentSearch.trim().toLowerCase();
         const hay = `${s.studentCode} ${s.fullName} ${s.cardNumber ?? ''} ${s.className ?? ''}`.toLowerCase();
@@ -479,62 +432,108 @@ export function AttendancePage({
       return true;
     });
 
-    const studentRows = filteredStudents.map((s) => [
-      <span key="code" className="mono">
-        {s.studentCode}
-      </span>,
-      <strong key="name">{s.fullName}</strong>,
-      s.className || '—',
-      <span key="card" className="mono">
-        {s.cardNumber || '—'}
-      </span>,
-      <div key="in">
+    const studentRows = filteredStudents.map((s) => {
+      const busyIn = tapBusyCode === `${s.studentCode}:CHECK_IN`;
+      const busyOut = tapBusyCode === `${s.studentCode}:CHECK_OUT`;
+      return [
+        <span key="code" className="mono">
+          {s.studentCode}
+        </span>,
+        <div key="name">
+          <strong>{s.fullName}</strong>
+          {s.className ? (
+            <div className="muted" style={{ fontSize: 12 }}>
+              {s.className}
+            </div>
+          ) : null}
+        </div>,
+        <span key="card" className="mono">
+          {s.cardNumber || '—'}
+        </span>,
+        <div key="in">
+          <Badge
+            value={
+              s.checkInStatus === 'ON_TIME'
+                ? 'ACTIVE'
+                : s.checkInStatus === 'LATE'
+                  ? 'PENDING'
+                  : 'REVOKED'
+            }
+            label={
+              s.checkInStatus === 'ON_TIME'
+                ? 'Đúng giờ'
+                : s.checkInStatus === 'LATE'
+                  ? `Muộn ${s.lateMinutes ?? 0}p`
+                  : 'Vắng mặt'
+            }
+          />
+          <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
+            {s.checkInTime ?? 'Chưa điểm danh'}
+            {s.checkInCounter ? ` · #${s.checkInCounter}` : ''}
+          </div>
+        </div>,
+        <div key="out">
+          <Badge
+            value={
+              s.checkOutStatus === 'CHECKED_OUT'
+                ? 'ACTIVE'
+                : s.checkOutStatus === 'LEFT_EARLY'
+                  ? 'PENDING'
+                  : 'SUSPENDED'
+            }
+            label={
+              s.checkOutStatus === 'CHECKED_OUT'
+                ? 'Đã ra'
+                : s.checkOutStatus === 'LEFT_EARLY'
+                  ? 'Về sớm'
+                  : 'Chưa ra'
+            }
+          />
+          <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
+            {s.checkOutTime ?? '—'}
+            {s.checkOutCounter ? ` · #${s.checkOutCounter}` : ''}
+          </div>
+        </div>,
         <Badge
-          value={
-            s.checkInStatus === 'ON_TIME'
-              ? 'ACTIVE'
-              : s.checkInStatus === 'LATE'
-                ? 'PENDING'
-                : 'REVOKED'
-          }
-          label={
-            s.checkInStatus === 'ON_TIME'
-              ? 'Đúng giờ'
-              : s.checkInStatus === 'LATE'
-                ? `Muộn ${s.lateMinutes ?? 0}p`
-                : 'Vắng mặt'
-          }
-        />
-        <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
-          {s.checkInTime ?? 'Chưa quẹt thẻ'}
-        </div>
-      </div>,
-      <div key="out">
-        <Badge
-          value={
-            s.checkOutStatus === 'CHECKED_OUT'
-              ? 'ACTIVE'
-              : s.checkOutStatus === 'LEFT_EARLY'
-                ? 'PENDING'
-                : 'SUSPENDED'
-          }
-          label={
-            s.checkOutStatus === 'CHECKED_OUT'
-              ? 'Đã ra'
-              : s.checkOutStatus === 'LEFT_EARLY'
-                ? 'Về sớm'
-                : 'Chưa ra'
-          }
-        />
-        <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
-          {s.checkOutTime ?? '—'}
-        </div>
-      </div>,
-    ]);
+          key="comp"
+          value={s.completed ? 'ACTIVE' : 'SUSPENDED'}
+          label={s.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
+        />,
+        <div key="act" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="act-btn act-detail"
+            disabled={Boolean(tapBusyCode)}
+            onClick={() => void handleTapAttendance(s.studentCode, 'CHECK_IN')}
+            title="Quẹt thẻ điểm danh đầu giờ (ECDSA 0x52)"
+          >
+            {busyIn ? 'Đang quẹt…' : 'Quẹt vào'}
+          </button>
+          <button
+            type="button"
+            className="act-btn"
+            disabled={Boolean(tapBusyCode) || s.checkInStatus === 'ABSENT'}
+            onClick={() => void handleTapAttendance(s.studentCode, 'CHECK_OUT')}
+            title="Quẹt thẻ điểm danh cuối giờ (ECDSA 0x52)"
+          >
+            {busyOut ? 'Đang quẹt…' : 'Quẹt ra'}
+          </button>
+        </div>,
+      ];
+    });
 
     return (
       <>
-        <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <div
+          style={{
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
           <button
             type="button"
             className="refresh"
@@ -547,6 +546,24 @@ export function AttendancePage({
             ← Quay lại danh sách lớp
           </button>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              ref={appendExcelRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              style={{ display: 'none' }}
+              onChange={(e) => void handleAppendExcelToSelectedClass(e)}
+            />
+            <button type="button" className="refresh" onClick={downloadExcelTemplate}>
+              Tải Excel mẫu
+            </button>
+            <button
+              type="button"
+              className="refresh"
+              disabled={importingBusy}
+              onClick={() => appendExcelRef.current?.click()}
+            >
+              {importingBusy ? 'Đang import…' : '+ Import Excel thêm SV'}
+            </button>
             <button
               type="button"
               className="primary-button"
@@ -563,55 +580,57 @@ export function AttendancePage({
               <span className="eyebrow">CHI TIẾT LỚP HỌC & ĐIỂM DANH</span>
               <h2 style={{ margin: '4px 0 6px' }}>{selectedClass.name}</h2>
               <p className="muted" style={{ margin: 0 }}>
-                Phòng: <strong>{selectedClass.room}</strong> · Ngày: <strong>{selectedClass.date}</strong> ·
-                Giờ vào: <strong>{selectedClass.startTime}</strong> · Giờ ra:{' '}
+                Phòng: <strong>{selectedClass.room}</strong> · Ngày:{' '}
+                <strong>{selectedClass.date}</strong> · Giờ vào:{' '}
+                <strong>{selectedClass.startTime}</strong> · Giờ ra:{' '}
                 <strong>{selectedClass.endTime}</strong> · Giáo viên:{' '}
                 <strong className="mono">{selectedClass.teacherUsername}</strong>
               </p>
             </div>
             <div style={{ alignSelf: 'center' }}>
               <span className="quiet-pill">
-                Chuyên cần: {stats.present}/{stats.total} ({stats.attendanceRate}%) · Đã điểm danh cuối giờ:{' '}
-                {stats.checkedOut + stats.leftEarly}
+                Hoàn thành buổi học: {stats.completed}/{stats.total} · Chuyên cần:{' '}
+                {stats.attendanceRate}%
               </span>
             </div>
           </div>
         </section>
 
         <div className="kpi-grid">
-          <article className="kpi-card border-primary" style={{ padding: '16px 20px' }}>
+          <article className="kpi-card border-primary">
             <div className="kpi-body">
-              <span className="kpi-label text-primary" style={{ marginBottom: 6 }}>
-                Tổng sĩ số
-              </span>
+              <span className="kpi-label text-primary">Tổng sĩ số</span>
               <span className="kpi-value">{stats.total} sinh viên</span>
+              <span className="kpi-sub">
+                Hoàn thành buổi học: {stats.completed} SV
+              </span>
             </div>
           </article>
-          <article className="kpi-card border-success" style={{ padding: '16px 20px' }}>
+          <article className="kpi-card border-success">
             <div className="kpi-body">
-              <span className="kpi-label text-success" style={{ marginBottom: 6 }}>
-                Đúng giờ
-              </span>
+              <span className="kpi-label text-success">Đúng giờ</span>
               <span className="kpi-value">{stats.onTime} sinh viên</span>
+              <span className="kpi-sub">
+                {stats.total > 0 ? Math.round((stats.onTime / stats.total) * 100) : 0}% sĩ số lớp
+              </span>
             </div>
           </article>
-          <article className="kpi-card border-warning" style={{ padding: '16px 20px' }}>
+          <article className="kpi-card border-warning">
             <div className="kpi-body">
-              <span className="kpi-label text-warning" style={{ marginBottom: 6 }}>
-                Muộn giờ
-              </span>
+              <span className="kpi-label text-warning">Muộn giờ</span>
               <span className="kpi-value">{stats.late} sinh viên</span>
+              <span className="kpi-sub">
+                Sau {selectedClass.startTime} (+{selectedClass.lateGraceMinutes} phút)
+              </span>
             </div>
           </article>
-          <article
-            className="kpi-card border-info"
-            style={{ borderLeftColor: '#e74a3b', padding: '16px 20px' }}
-          >
+          <article className="kpi-card border-info" style={{ borderLeftColor: '#e74a3b' }}>
             <div className="kpi-body">
-              <span className="kpi-label text-danger" style={{ marginBottom: 6 }}>
-                Vắng mặt
-              </span>
+              <span className="kpi-label text-danger">Vắng mặt</span>
               <span className="kpi-value">{stats.absent} sinh viên</span>
+              <span className="kpi-sub">
+                Chưa điểm danh đầu giờ · Về sớm: {stats.leftEarly}
+              </span>
             </div>
           </article>
         </div>
@@ -636,12 +655,15 @@ export function AttendancePage({
               />
             </label>
             <label className="filter-label">
-              Trạng thái đầu giờ
+              Lọc trạng thái
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | AttendanceCheckInStatus)}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as 'ALL' | AttendanceCheckInStatus | 'COMPLETED')
+                }
               >
                 <option value="ALL">Tất cả ({stats.total})</option>
+                <option value="COMPLETED">Hoàn thành buổi học ({stats.completed})</option>
                 <option value="ON_TIME">Đúng giờ ({stats.onTime})</option>
                 <option value="LATE">Muộn giờ ({stats.late})</option>
                 <option value="ABSENT">Vắng mặt ({stats.absent})</option>
@@ -651,24 +673,25 @@ export function AttendancePage({
 
           <DataTable
             headings={[
-              'Mã sinh viên',
+              'Mã SV',
               'Họ và tên',
-              'Lớp',
               'Số thẻ',
               'Điểm danh đầu giờ',
               'Điểm danh cuối giờ',
+              'Hoàn thành',
+              'Đầu đọc thẻ',
             ]}
             rows={studentRows}
-            empty="Lớp chưa có sinh viên nào."
+            empty="Lớp chưa có sinh viên nào. Hãy bấm '+ Import Excel thêm SV' để nạp danh sách."
           />
         </section>
       </>
     );
   }
 
-  // ==================== VIEW 1: DANH SÁCH LỚP HỌC CỦA GIÁO VIÊN ====================
-  const classRows = visibleClassrooms.map((cls) => {
-    const st = computeStats(cls.students);
+  // ==================== VIEW 1: DANH SÁCH LỚP HỌC ====================
+  const classRows = classrooms.map((cls) => {
+    const st = cls.stats;
     return [
       <div key="name">
         <strong>{cls.name}</strong>
@@ -680,26 +703,31 @@ export function AttendancePage({
       <span key="date" className="mono">
         {cls.date}
       </span>,
-      <span key="start-time" className="mono">
-        {cls.startTime}
-      </span>,
-      <span key="end-time" className="mono">
-        {cls.endTime}
+      <span key="time" className="mono">
+        {cls.startTime} – {cls.endTime}
       </span>,
       <span key="total">{st.total} SV</span>,
-      <div key="summary" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+      <div key="summary" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <Badge value="ACTIVE" label={`Đúng: ${st.onTime}`} />
         <Badge value="PENDING" label={`Muộn: ${st.late}`} />
         <Badge value="REVOKED" label={`Vắng: ${st.absent}`} />
       </div>,
-      <button
-        key="view"
-        type="button"
-        className="act-btn act-detail"
-        onClick={() => setSelectedClassId(cls.id)}
-      >
-        Xem điểm danh
-      </button>,
+      <div key="actions" style={{ display: 'flex', gap: 6 }}>
+        <button
+          type="button"
+          className="act-btn act-detail"
+          onClick={() => setSelectedClassId(cls.id)}
+        >
+          Xem điểm danh
+        </button>
+        <button
+          type="button"
+          className="act-btn act-delete"
+          onClick={() => void handleDeleteClassroom(cls)}
+        >
+          Xóa
+        </button>
+      </div>,
     ];
   });
 
@@ -709,11 +737,16 @@ export function AttendancePage({
         <div className="panel-head">
           <div>
             <h2>
-              {isAdmin ? 'Danh sách lớp học & điểm danh' : `Lớp học của tôi (${currentUser?.username ?? ''})`}
+              {isAdmin
+                ? 'Danh sách lớp học & điểm danh'
+                : `Lớp học của tôi (${currentUser?.username ?? ''})`}
             </h2>
           </div>
           <div className="panel-head-actions">
-            <span className="quiet-pill">{visibleClassrooms.length} lớp học</span>
+            <span className="quiet-pill">{classrooms.length} lớp học</span>
+            <button type="button" className="refresh" onClick={downloadExcelTemplate}>
+              Tải Excel mẫu
+            </button>
             <button
               type="button"
               className="primary-button"
@@ -727,13 +760,19 @@ export function AttendancePage({
           </div>
         </div>
 
+        {listError && (
+          <p className="form-error" role="alert" style={{ marginBottom: 14 }}>
+            {listError}
+          </p>
+        )}
+
         <div className="table-controls">
           <label className="search-label">
             Tìm kiếm lớp học
             <input
               value={classSearch}
               onChange={(e) => setClassSearch(e.target.value)}
-              placeholder="Tên lớp, phòng học, giáo viên…"
+              placeholder="Tên lớp, phòng học…"
             />
           </label>
           <label className="filter-label">
@@ -746,24 +785,29 @@ export function AttendancePage({
           </label>
         </div>
 
-        <DataTable
-          headings={[
-            'Tên lớp học',
-            'Phòng học',
-            'Ngày học',
-            'Giờ vào',
-            'Giờ ra',
-            'Sĩ số',
-            <div key="stats-h" style={{ textAlign: 'center' }}>Thống kê</div>,
-            'Thao tác',
-          ]}
-          rows={classRows}
-          empty="Bạn chưa tạo lớp học nào. Bấm '+ Tạo lớp học' và import danh sách sinh viên từ file Excel."
-        />
+        {listLoading ? (
+          <div className="load-state" role="status">
+            Đang tải danh sách lớp học…
+          </div>
+        ) : (
+          <DataTable
+            headings={[
+              'Tên lớp học',
+              'Phòng học',
+              'Ngày học',
+              'Giờ vào – Giờ ra',
+              'Sĩ số',
+              'Thống kê (Đúng / Muộn / Vắng)',
+              'Thao tác',
+            ]}
+            rows={classRows}
+            empty="Chưa có lớp học nào. Bấm '+ Tạo lớp học' và import danh sách sinh viên từ file Excel."
+          />
+        )}
       </section>
 
       {createOpen && (
-        <div className="detail-backdrop" onClick={() => setCreateOpen(false)}>
+        <div className="detail-backdrop" onClick={() => !saving && setCreateOpen(false)}>
           <section
             className="detail-panel form-panel"
             role="dialog"
@@ -774,6 +818,7 @@ export function AttendancePage({
             <button
               className="close-detail"
               type="button"
+              disabled={saving}
               onClick={() => setCreateOpen(false)}
               aria-label="Đóng biểu mẫu"
             >
@@ -895,12 +940,13 @@ export function AttendancePage({
                 <button
                   type="button"
                   className="refresh"
+                  disabled={saving}
                   onClick={() => setCreateOpen(false)}
                 >
                   Hủy
                 </button>
-                <button type="submit" className="primary-button">
-                  Tạo lớp học
+                <button type="submit" className="primary-button" disabled={saving}>
+                  {saving ? 'Đang tạo lớp…' : 'Tạo lớp học'}
                 </button>
               </div>
             </form>
