@@ -679,7 +679,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         >
           ×
         </button>
-        <span className="eyebrow">QUẢN LÝ LỚP HỌC · GIÁO VIÊN</span>
+        <span className="eyebrow">QUẢN LÝ LỚP HỌC · GIẢNG VIÊN</span>
         <h2>{editingClass ? `Sửa lớp học` : 'Tạo lớp học mới'}</h2>
         {!editingClass && (
           <p className="form-note">
@@ -700,14 +700,14 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <label>
-              Giáo viên phụ trách
+              Giảng viên phụ trách
               <select
                 value={classTeacherIdInput}
                 disabled={!isAdmin || savingClass}
                 onChange={(e) => setClassTeacherIdInput(e.target.value)}
               >
                 {isAdmin && teachersList.length === 0 && (
-                  <option value="">-- Chưa có giáo viên --</option>
+                  <option value="">-- Chưa có giảng viên --</option>
                 )}
                 {!isAdmin && currentUser && !teachersList.some((t) => String(t.userId) === String(currentUser.id)) && (
                   <option value={String(currentUser.id)}>{currentUser.username}</option>
@@ -1144,7 +1144,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 Phòng: <strong>{selectedSession.room}</strong> · Ngày:{' '}
                 <strong>{selectedSession.date}</strong> · Giờ vào:{' '}
                 <strong>{selectedSession.startTime}</strong> · Giờ ra:{' '}
-                <strong>{selectedSession.endTime}</strong> · Giáo viên:{' '}
+                <strong>{selectedSession.endTime}</strong> · Giảng viên:{' '}
                 <strong className="mono">{selectedSession.teacherUsername}</strong>
               </p>
             </div>
@@ -1404,7 +1404,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 <Badge value={selectedClass.status} />
               </h2>
               <p className="muted" style={{ margin: 0 }}>
-                Giáo viên: <strong className="mono">{selectedClass.teacherUsername}</strong> · Sĩ số:{' '}
+                Giảng viên: <strong className="mono">{selectedClass.teacherUsername}</strong> · Sĩ số:{' '}
                 <strong>{selectedClass.studentCount} sinh viên</strong> · Số ca học:{' '}
                 <strong>{selectedClass.sessionCount} ca</strong>
               </p>
@@ -1589,7 +1589,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 setClassSearch(e.target.value);
                 setClassPage(1);
               }}
-              placeholder="Tên lớp học, giáo viên…"
+              placeholder="Tên lớp học, giảng viên…"
             />
           </label>
           <label className="filter-label">
@@ -1608,7 +1608,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           </label>
           {isAdmin && teacherOptions.length > 0 && (
             <label className="filter-label">
-              Giáo viên
+              Giảng viên
               <select
                 value={classTeacherFilter}
                 onChange={(e) => {
@@ -1651,7 +1651,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             <DataTable
               headings={[
                 'Tên lớp học',
-                'Giáo viên',
+                'Giảng viên',
                 'Phòng học',
                 'Trạng thái',
                 'Sĩ số',

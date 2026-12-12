@@ -64,7 +64,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
             ? `[${err.code}] ${err.message}`
             : err instanceof Error
               ? err.message
-              : 'Không tải được danh sách giáo viên.',
+              : 'Không tải được danh sách giảng viên.',
         );
       })
       .finally(() => {
@@ -105,11 +105,11 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
     if (saving) return;
 
     if (!teacherCode.trim()) {
-      setFormError('Vui lòng nhập mã giáo viên.');
+      setFormError('Vui lòng nhập mã giảng viên.');
       return;
     }
     if (!fullName.trim()) {
-      setFormError('Vui lòng nhập họ tên giáo viên.');
+      setFormError('Vui lòng nhập họ tên giảng viên.');
       return;
     }
     if (!editing && password && password.length < 6) {
@@ -133,7 +133,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
           department: department.trim() || null,
           ...(password.trim() ? { password: password.trim() } : {}),
         });
-        notifyApiSuccess(`Đã cập nhật giáo viên ${fullName.trim()}.`);
+        notifyApiSuccess(`Đã cập nhật giảng viên ${fullName.trim()}.`);
       } else {
         await createTeacherApi({
           teacherCode: teacherCode.trim().toUpperCase(),
@@ -144,13 +144,13 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
           phone: phone.trim() || null,
           department: department.trim() || null,
         });
-        notifyApiSuccess(`Đã thêm giáo viên ${fullName.trim()} (${teacherCode.trim().toUpperCase()}).`);
+        notifyApiSuccess(`Đã thêm giảng viên ${fullName.trim()} (${teacherCode.trim().toUpperCase()}).`);
       }
       setFormOpen(false);
       setReloadKey((k) => k + 1);
     } catch (err) {
-      notifyApiError(err, 'Không thể lưu thông tin giáo viên.');
-      setFormError(err instanceof Error ? err.message : 'Không thể lưu thông tin giáo viên.');
+      notifyApiError(err, 'Không thể lưu thông tin giảng viên.');
+      setFormError(err instanceof Error ? err.message : 'Không thể lưu thông tin giảng viên.');
     } finally {
       setSaving(false);
     }
@@ -159,9 +159,9 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
   function handleToggleLock(item: TeacherItem) {
     const nextStatus: 'ACTIVE' | 'LOCKED' = item.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
     setConfirmDialog({
-      eyebrow: nextStatus === 'LOCKED' ? 'KHÓA GIÁO VIÊN' : 'MỞ KHÓA GIÁO VIÊN',
-      title: nextStatus === 'LOCKED' ? 'Xác nhận khóa giáo viên' : 'Xác nhận mở khóa giáo viên',
-      message: `Bạn có chắc chắn muốn ${nextStatus === 'LOCKED' ? 'khóa' : 'mở khóa'} giáo viên ${item.fullName} (${item.teacherCode})?`,
+      eyebrow: nextStatus === 'LOCKED' ? 'KHÓA GIẢNG VIÊN' : 'MỞ KHÓA GIẢNG VIÊN',
+      title: nextStatus === 'LOCKED' ? 'Xác nhận khóa giảng viên' : 'Xác nhận mở khóa giảng viên',
+      message: `Bạn có chắc chắn muốn ${nextStatus === 'LOCKED' ? 'khóa' : 'mở khóa'} giảng viên ${item.fullName} (${item.teacherCode})?`,
       confirmLabel: nextStatus === 'LOCKED' ? 'Khóa' : 'Mở khóa',
       tone: nextStatus === 'LOCKED' ? 'danger' : 'primary',
       onConfirm: async () => {
@@ -169,12 +169,12 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
         try {
           await updateTeacherStatusApi(item.userId, nextStatus);
           notifyApiSuccess(
-            `${nextStatus === 'LOCKED' ? 'Đã khóa' : 'Đã mở khóa'} giáo viên ${item.fullName}.`,
+            `${nextStatus === 'LOCKED' ? 'Đã khóa' : 'Đã mở khóa'} giảng viên ${item.fullName}.`,
           );
           setConfirmDialog(null);
           setReloadKey((k) => k + 1);
         } catch (err) {
-          notifyApiError(err, 'Không thể cập nhật trạng thái giáo viên.');
+          notifyApiError(err, 'Không thể cập nhật trạng thái giảng viên.');
           setConfirmDialog(null);
         } finally {
           setBusyId(null);
@@ -185,20 +185,20 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
 
   function handleDelete(item: TeacherItem) {
     setConfirmDialog({
-      eyebrow: 'XÓA GIÁO VIÊN',
-      title: 'Xác nhận xóa giáo viên',
-      message: `Bạn có chắc chắn muốn xóa giáo viên ${item.fullName} (${item.teacherCode})? Tài khoản đăng nhập của giáo viên này cũng sẽ bị xóa.`,
+      eyebrow: 'XÓA GIẢNG VIÊN',
+      title: 'Xác nhận xóa giảng viên',
+      message: `Bạn có chắc chắn muốn xóa giảng viên ${item.fullName} (${item.teacherCode})? Tài khoản đăng nhập của giảng viên này cũng sẽ bị xóa.`,
       confirmLabel: 'Xóa',
       tone: 'danger',
       onConfirm: async () => {
         setBusyId(item.userId);
         try {
           await deleteTeacherApi(item.userId);
-          notifyApiSuccess(`Đã xóa giáo viên ${item.fullName}.`);
+          notifyApiSuccess(`Đã xóa giảng viên ${item.fullName}.`);
           setConfirmDialog(null);
           setReloadKey((k) => k + 1);
         } catch (err) {
-          notifyApiError(err, 'Không thể xóa giáo viên.');
+          notifyApiError(err, 'Không thể xóa giảng viên.');
           setConfirmDialog(null);
         } finally {
           setBusyId(null);
@@ -225,13 +225,13 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
       <section className="panel">
         <div className="panel-head">
           <div>
-            <h2>Danh sách giáo viên</h2>
+            <h2>Danh sách giảng viên</h2>
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{filtered.length} bản ghi</span>
             {canManage && (
               <button className="primary-button" type="button" onClick={openCreate}>
-                + Thêm giáo viên
+                + Thêm giảng viên
               </button>
             )}
           </div>
@@ -272,7 +272,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
         )}
 
         {loading ? (
-          <div className="panel-state">Đang tải danh sách giáo viên…</div>
+          <div className="panel-state">Đang tải danh sách giảng viên…</div>
         ) : (
           <>
             <DataTable
@@ -308,7 +308,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
                 />,
               ])}
               rowKeys={paged.map((i) => String(i.userId))}
-              empty="Chưa có giáo viên nào. Nhấn '+ Thêm giáo viên' để tạo mới."
+              empty="Chưa có giảng viên nào. Nhấn '+ Thêm giảng viên' để tạo mới."
             />
             <Pager page={safePage} pages={totalPages} total={filtered.length} onPage={setPage} />
           </>
@@ -326,10 +326,10 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
             >
               ×
             </button>
-            <span className="eyebrow">CHI TIẾT GIÁO VIÊN</span>
+            <span className="eyebrow">CHI TIẾT GIẢNG VIÊN</span>
             <h2>{detailTeacher.fullName}</h2>
             <dl className="detail-grid">
-              <dt>Mã giáo viên</dt>
+              <dt>Mã giảng viên</dt>
               <dd className="mono">{detailTeacher.teacherCode}</dd>
               <dt>Tài khoản đăng nhập</dt>
               <dd className="mono">{detailTeacher.username}</dd>
@@ -375,12 +375,12 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
             >
               ×
             </button>
-            <span className="eyebrow">{editing ? 'CẬP NHẬT GIÁO VIÊN' : 'THÊM GIÁO VIÊN'}</span>
-            <h2>{editing ? editing.fullName : 'Thêm giáo viên mới'}</h2>
+            <span className="eyebrow">{editing ? 'CẬP NHẬT GIẢNG VIÊN' : 'THÊM GIẢNG VIÊN'}</span>
+            <h2>{editing ? editing.fullName : 'Thêm giảng viên mới'}</h2>
 
             <form className="student-form" onSubmit={(e) => void handleSubmit(e)}>
               <label>
-                Mã giáo viên *
+                Mã giảng viên *
                 <input
                   required
                   maxLength={32}
@@ -464,7 +464,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
                   Hủy
                 </button>
                 <button type="submit" className="primary-button" disabled={saving}>
-                  {saving ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Tạo giáo viên'}
+                  {saving ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Tạo giảng viên'}
                 </button>
               </div>
             </form>

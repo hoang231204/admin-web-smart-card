@@ -562,7 +562,7 @@ export function AccountsPage({
                 >
                   <option value="ADMIN">Quản trị viên (ADMIN)</option>
                   <option value="OPERATOR">Vận hành (OPERATOR)</option>
-                  <option value="TEACHER">Giáo viên (TEACHER)</option>
+                  <option value="TEACHER">Giảng viên (TEACHER)</option>
                 </select>
               </label>
 

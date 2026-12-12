@@ -95,7 +95,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: 'teachers',
     path: '/teachers',
-    label: 'Giáo viên',
+    label: 'Giảng viên',
     group: 'manage',
     requiredPermission: 'user_view',
     icon: (p) => <UserSolidIcon {...p} />,
