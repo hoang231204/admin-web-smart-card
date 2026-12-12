@@ -1028,7 +1028,11 @@ export default function App() {
               </button>
             </div>
           ) : data && section === 'overview' ? (
-            <OverviewPage data={data} studentsById={studentsById} />
+            <OverviewPage
+              data={data}
+              studentsById={studentsById}
+              currentUser={authUser}
+            />
           ) : data && section === 'attendance' ? (
             <AttendancePage currentUser={authUser} />
           ) : data && section === 'orders' ? (

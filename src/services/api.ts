@@ -4,6 +4,8 @@ import type {
   AdminAccount,
   AdminDashboardData,
   AdminRoleItem,
+  AttendanceDashboardSummary,
+  AttendanceSessionDetail,
   AttendanceStats,
   AuditEvent,
   AuthUser,
@@ -508,12 +510,22 @@ export interface AttendanceStudentUploadInput {
   cardNumber?: string | null;
 }
 
+export async function getAttendanceDashboardSummaryApi(
+  date?: string,
+  signal?: AbortSignal,
+): Promise<AttendanceDashboardSummary> {
+  const suffix = date?.trim() ? `?date=${encodeURIComponent(date.trim())}` : '';
+  return requestBackend<AttendanceDashboardSummary>(`/api/v1/admin/attendance/summary${suffix}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
 export async function listClassroomsApi(
-  params: { date?: string; search?: string } = {},
+  params: { search?: string } = {},
   signal?: AbortSignal,
 ): Promise<ClassRoomSummary[]> {
   const qs = new URLSearchParams();
-  if (params.date?.trim()) qs.set('date', params.date.trim());
   if (params.search?.trim()) qs.set('search', params.search.trim());
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return requestBackend<ClassRoomSummary[]>(`/api/v1/admin/attendance/classrooms${suffix}`, {
@@ -524,11 +536,6 @@ export async function listClassroomsApi(
 
 export async function createClassroomApi(payload: {
   name: string;
-  room: string;
-  date: string;
-  startTime: string;
-  endTime: string;
-  lateGraceMinutes?: number;
   students: AttendanceStudentUploadInput[];
 }): Promise<ClassRoom> {
   return requestBackend<ClassRoom>('/api/v1/admin/attendance/classrooms', {
@@ -561,8 +568,64 @@ export async function importClassroomStudentsApi(
   });
 }
 
-export async function tapClassroomAttendanceApi(
+export async function updateClassroomApi(
   classroomId: number,
+  payload: { name: string },
+): Promise<ClassRoom> {
+  return requestBackend<ClassRoom>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export async function updateClassroomStatusApi(
+  classroomId: number,
+  status: 'ACTIVE' | 'LOCKED',
+): Promise<ClassRoom> {
+  return requestBackend<ClassRoom>(`/api/v1/admin/attendance/classrooms/${classroomId}/status`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}
+
+export async function deleteClassroomApi(classroomId: number): Promise<{ deleted: boolean }> {
+  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function createAttendanceSessionApi(
+  classroomId: number,
+  payload: {
+    title?: string;
+    room: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+    lateGraceMinutes?: number;
+  },
+): Promise<AttendanceSessionDetail> {
+  return requestBackend<AttendanceSessionDetail>(
+    `/api/v1/admin/attendance/classrooms/${classroomId}/sessions`,
+    {
+      method: 'POST',
+      body: payload,
+    },
+  );
+}
+
+export async function getAttendanceSessionDetailApi(
+  sessionId: number,
+  signal?: AbortSignal,
+): Promise<AttendanceSessionDetail> {
+  return requestBackend<AttendanceSessionDetail>(`/api/v1/admin/attendance/sessions/${sessionId}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function tapSessionAttendanceApi(
+  sessionId: number,
   payload: {
     phase: 'CHECK_IN' | 'CHECK_OUT';
     studentCode?: string;
@@ -575,14 +638,46 @@ export async function tapClassroomAttendanceApi(
   cardVerifiedByChip: boolean;
   stats: AttendanceStats;
 }> {
-  return requestBackend(`/api/v1/admin/attendance/classrooms/${classroomId}/tap`, {
+  return requestBackend(`/api/v1/admin/attendance/sessions/${sessionId}/tap`, {
     method: 'POST',
     body: payload,
   });
 }
 
-export async function deleteClassroomApi(classroomId: number): Promise<{ deleted: boolean }> {
-  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {
+export async function updateAttendanceSessionApi(
+  sessionId: number,
+  payload: {
+    title?: string;
+    room?: string;
+    date?: string;
+    startTime?: string;
+    endTime?: string;
+    lateGraceMinutes?: number;
+  },
+): Promise<AttendanceSessionDetail> {
+  return requestBackend<AttendanceSessionDetail>(`/api/v1/admin/attendance/sessions/${sessionId}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export async function updateAttendanceSessionStatusApi(
+  sessionId: number,
+  status: 'ACTIVE' | 'LOCKED',
+): Promise<AttendanceSessionDetail> {
+  return requestBackend<AttendanceSessionDetail>(
+    `/api/v1/admin/attendance/sessions/${sessionId}/status`,
+    {
+      method: 'PATCH',
+      body: { status },
+    },
+  );
+}
+
+export async function deleteAttendanceSessionApi(
+  sessionId: number,
+): Promise<{ deleted: boolean }> {
+  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/attendance/sessions/${sessionId}`, {
     method: 'DELETE',
   });
 }

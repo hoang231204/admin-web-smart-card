@@ -127,9 +127,20 @@ export interface AttendanceStats {
   attendanceRate: number;
 }
 
+export interface ClassroomStudentItem {
+  id: number;
+  classroomId: number;
+  studentCode: string;
+  fullName: string;
+  className?: string | null;
+  cardNumber?: string | null;
+  cardId?: string | null;
+}
+
 export interface ClassStudentAttendance {
   id?: number;
   classroomId?: number;
+  sessionId?: number | null;
   studentCode: string;
   fullName: string;
   className?: string | null;
@@ -145,22 +156,67 @@ export interface ClassStudentAttendance {
   completed: boolean;
 }
 
-export interface ClassRoomSummary {
+export interface AttendanceSessionSummary {
   id: number;
-  name: string;
+  classroomId: number;
+  title: string;
+  status: 'ACTIVE' | 'LOCKED';
   room: string;
   date: string; // YYYY-MM-DD
   startTime: string; // HH:mm
   endTime: string; // HH:mm
   lateGraceMinutes: number;
-  teacherId: number;
-  teacherUsername: string;
   stats: AttendanceStats;
   createdAt: string;
 }
 
-export interface ClassRoom extends ClassRoomSummary {
+export interface AttendanceSessionDetail extends AttendanceSessionSummary {
+  classroomName: string;
+  classroomStatus?: 'ACTIVE' | 'LOCKED';
+  teacherId: number;
+  teacherUsername: string;
   students: ClassStudentAttendance[];
+}
+
+export interface ClassRoomSummary {
+  id: number;
+  name: string;
+  status: 'ACTIVE' | 'LOCKED';
+  teacherId: number;
+  teacherUsername: string;
+  studentCount: number;
+  sessionCount: number;
+  createdAt: string;
+}
+
+export interface ClassRoom extends ClassRoomSummary {
+  students: ClassroomStudentItem[];
+  sessions: AttendanceSessionSummary[];
+}
+
+export interface AttendanceDashboardSessionItem {
+  id: number;
+  classroomId: number;
+  classroomName: string;
+  title: string;
+  status: 'ACTIVE' | 'LOCKED';
+  room: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  stats: AttendanceStats;
+}
+
+export interface AttendanceDashboardSummary {
+  date: string;
+  totalClassrooms: number;
+  activeClassrooms: number;
+  totalStudentsInClasses: number;
+  totalSessions: number;
+  todaySessionsCount: number;
+  todayStats: AttendanceStats;
+  todaySessions: AttendanceDashboardSessionItem[];
+  recentSessions: AttendanceDashboardSessionItem[];
 }
 
 export interface AuditEvent {

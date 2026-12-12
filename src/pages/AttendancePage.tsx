@@ -2,24 +2,35 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import * as XLSX from 'xlsx';
 import type {
   AttendanceCheckInStatus,
+  AttendanceSessionDetail,
+  AttendanceSessionSummary,
   AuthUser,
   ClassRoom,
   ClassRoomSummary,
 } from '../types/admin';
 import {
   BackendApiError,
+  createAttendanceSessionApi,
   createClassroomApi,
+  deleteAttendanceSessionApi,
   deleteClassroomApi,
+  getAttendanceSessionDetailApi,
   getClassroomDetailApi,
   importClassroomStudentsApi,
   listClassroomsApi,
   notifyApiError,
   notifyApiSuccess,
-  tapClassroomAttendanceApi,
+  tapSessionAttendanceApi,
+  updateAttendanceSessionApi,
+  updateAttendanceSessionStatusApi,
+  updateClassroomApi,
+  updateClassroomStatusApi,
   type AttendanceStudentUploadInput,
 } from '../services/api';
+import { formatDate } from '../utils/format';
 import { Badge } from '../components/Badge';
 import { DataTable } from '../components/DataTable';
+import { RowActions } from '../components/RowActions';
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -120,8 +131,8 @@ function downloadExcelTemplate() {
   XLSX.writeFile(workbook, 'mau_danh_sach_sinh_vien.xlsx');
 }
 
-function exportAttendanceReport(classroom: ClassRoom) {
-  const rows = classroom.students.map((s, idx) => ({
+function exportSessionReport(session: AttendanceSessionDetail) {
+  const rows = session.students.map((s, idx) => ({
     STT: idx + 1,
     MaSV: s.studentCode,
     HoTen: s.fullName,
@@ -146,70 +157,77 @@ function exportAttendanceReport(classroom: ClassRoom) {
   const worksheet = XLSX.utils.json_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'KetQuaDiemDanh');
-  const safeName = classroom.name.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40);
-  XLSX.writeFile(workbook, `diem_danh_${safeName}_${classroom.date}.xlsx`);
+  const safeName = `${session.classroomName}_${session.title}`
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 40);
+  XLSX.writeFile(workbook, `diem_danh_${safeName}_${session.date}.xlsx`);
 }
 
 export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }) {
   const isAdmin = currentUser?.role === 'ADMIN';
 
-  // List state
+  // Level 1: Classrooms list
   const [classrooms, setClassrooms] = useState<ClassRoomSummary[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState('');
   const [classSearch, setClassSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [classDateFilter, setClassDateFilter] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [actionBusy, setActionBusy] = useState(false);
 
-  // Detail state
+  // Level 2: Selected Classroom (sessions + student roster)
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
   const [selectedClass, setSelectedClass] = useState<ClassRoom | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState('');
+  const [classLoading, setClassLoading] = useState(false);
+  const [classError, setClassError] = useState('');
+  const [classTab, setClassTab] = useState<'sessions' | 'students'>('sessions');
+  const [importingBusy, setImportingBusy] = useState(false);
+
+  // Level 3: Selected Attendance Session (student check-in / check-out results)
+  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+  const [selectedSession, setSelectedSession] = useState<AttendanceSessionDetail | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(false);
+  const [sessionError, setSessionError] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceCheckInStatus | 'COMPLETED'>('ALL');
   const [tapBusyCode, setTapBusyCode] = useState<string | null>(null);
-  const [importingBusy, setImportingBusy] = useState(false);
 
-  // Create classroom modal
-  const [createOpen, setCreateOpen] = useState(false);
-  const [nameInput, setNameInput] = useState('');
+  // Modal: Create / Edit Classroom
+  const [classModalOpen, setClassModalOpen] = useState(false);
+  const [editingClass, setEditingClass] = useState<ClassRoomSummary | null>(null);
+  const [classNameInput, setClassNameInput] = useState('');
+  const [importedStudents, setImportedStudents] = useState<AttendanceStudentUploadInput[]>([]);
+  const [importFileName, setImportFileName] = useState('');
+  const [savingClass, setSavingClass] = useState(false);
+  const [classFormError, setClassFormError] = useState('');
+
+  // Modal: Create / Edit Session (Ca học)
+  const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [editingSession, setEditingSession] = useState<AttendanceSessionSummary | null>(null);
+  const [sessionTitleInput, setSessionTitleInput] = useState('');
   const [roomInput, setRoomInput] = useState('');
   const [dateInput, setDateInput] = useState(() => todayIso());
   const [startTimeInput, setStartTimeInput] = useState('07:00');
   const [endTimeInput, setEndTimeInput] = useState('09:30');
   const [graceInput, setGraceInput] = useState('10');
-  const [importedStudents, setImportedStudents] = useState<AttendanceStudentUploadInput[]>([]);
-  const [importFileName, setImportFileName] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState('');
+  const [savingSession, setSavingSession] = useState(false);
+  const [sessionFormError, setSessionFormError] = useState('');
 
   const appendExcelRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDebouncedSearch(classSearch);
-    }, 250);
+    const timer = window.setTimeout(() => setDebouncedSearch(classSearch), 250);
     return () => window.clearTimeout(timer);
   }, [classSearch]);
 
-  // Load classroom list from API
+  // Fetch Level 1: Classrooms
   useEffect(() => {
     const controller = new AbortController();
     setListLoading(true);
     setListError('');
-    listClassroomsApi(
-      {
-        date: classDateFilter || undefined,
-        search: debouncedSearch || undefined,
-      },
-      controller.signal,
-    )
+    listClassroomsApi({ search: debouncedSearch || undefined }, controller.signal)
       .then((list) => {
-        if (!controller.signal.aborted) {
-          setClassrooms(list);
-        }
+        if (!controller.signal.aborted) setClassrooms(list);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -225,43 +243,112 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         if (!controller.signal.aborted) setListLoading(false);
       });
     return () => controller.abort();
-  }, [classDateFilter, debouncedSearch, reloadKey]);
+  }, [debouncedSearch, reloadKey]);
 
-  // Load selected classroom detail from API
+  // Fetch Level 2: Classroom detail
   useEffect(() => {
     if (selectedClassId === null) {
       setSelectedClass(null);
       return;
     }
     const controller = new AbortController();
-    setDetailLoading(true);
-    setDetailError('');
+    setClassLoading(true);
+    setClassError('');
     getClassroomDetailApi(selectedClassId, controller.signal)
       .then((detail) => {
-        if (!controller.signal.aborted) {
-          setSelectedClass(detail);
-        }
+        if (!controller.signal.aborted) setSelectedClass(detail);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setDetailError(
+        setClassError(
           err instanceof BackendApiError
             ? `[${err.code}] ${err.message}`
             : err instanceof Error
               ? err.message
-              : 'Không tải được chi tiết điểm danh lớp học.',
+              : 'Không tải được chi tiết lớp học.',
         );
       })
       .finally(() => {
-        if (!controller.signal.aborted) setDetailLoading(false);
+        if (!controller.signal.aborted) setClassLoading(false);
       });
     return () => controller.abort();
   }, [selectedClassId, reloadKey]);
 
-  async function handleCreateModalExcelChange(e: ChangeEvent<HTMLInputElement>) {
+  // Fetch Level 3: Session detail
+  useEffect(() => {
+    if (selectedSessionId === null) {
+      setSelectedSession(null);
+      return;
+    }
+    const controller = new AbortController();
+    setSessionLoading(true);
+    setSessionError('');
+    getAttendanceSessionDetailApi(selectedSessionId, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted) setSelectedSession(detail);
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setSessionError(
+          err instanceof BackendApiError
+            ? `[${err.code}] ${err.message}`
+            : err instanceof Error
+              ? err.message
+              : 'Không tải được chi tiết ca học.',
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSessionLoading(false);
+      });
+    return () => controller.abort();
+  }, [selectedSessionId, reloadKey]);
+
+  function openCreateClassModal() {
+    setEditingClass(null);
+    setClassNameInput('');
+    setImportedStudents([]);
+    setImportFileName('');
+    setClassFormError('');
+    setClassModalOpen(true);
+  }
+
+  function openEditClassModal(cls: ClassRoomSummary) {
+    setEditingClass(cls);
+    setClassNameInput(cls.name);
+    setImportedStudents([]);
+    setImportFileName('');
+    setClassFormError('');
+    setClassModalOpen(true);
+  }
+
+  function openCreateSessionModal(cls: ClassRoom) {
+    setEditingSession(null);
+    setSessionTitleInput(`Ca ${cls.sessions.length + 1}`);
+    setRoomInput('');
+    setDateInput(todayIso());
+    setStartTimeInput('07:00');
+    setEndTimeInput('09:30');
+    setGraceInput('10');
+    setSessionFormError('');
+    setSessionModalOpen(true);
+  }
+
+  function openEditSessionModal(sess: AttendanceSessionSummary) {
+    setEditingSession(sess);
+    setSessionTitleInput(sess.title);
+    setRoomInput(sess.room);
+    setDateInput(sess.date);
+    setStartTimeInput(sess.startTime);
+    setEndTimeInput(sess.endTime);
+    setGraceInput(String(sess.lateGraceMinutes));
+    setSessionFormError('');
+    setSessionModalOpen(true);
+  }
+
+  async function handleCreateClassExcelChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setFormError('');
+    setClassFormError('');
     try {
       const parsed = await parseStudentsFromExcelFile(file);
       setImportedStudents(parsed);
@@ -270,60 +357,108 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     } catch (err) {
       setImportedStudents([]);
       setImportFileName('');
-      setFormError(err instanceof Error ? err.message : 'Không đọc được file Excel.');
+      setClassFormError(err instanceof Error ? err.message : 'Không đọc được file Excel.');
     }
   }
 
-  async function handleCreateClassSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleClassModalSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (saving) return;
-    const trimmedName = nameInput.trim();
-    const trimmedRoom = roomInput.trim();
-    if (!trimmedName || !trimmedRoom) {
-      setFormError('Vui lòng nhập đầy đủ Tên lớp và Phòng học.');
-      return;
-    }
-    if (parseTimeToMinutes(endTimeInput) <= parseTimeToMinutes(startTimeInput)) {
-      setFormError('Giờ ra phải lớn hơn giờ vào.');
+    if (savingClass) return;
+    const trimmedName = classNameInput.trim();
+    if (!trimmedName) {
+      setClassFormError('Vui lòng nhập Tên lớp học.');
       return;
     }
 
-    setSaving(true);
-    setFormError('');
+    setSavingClass(true);
+    setClassFormError('');
     try {
-      const created = await createClassroomApi({
-        name: trimmedName,
-        room: trimmedRoom,
-        date: dateInput || todayIso(),
-        startTime: startTimeInput,
-        endTime: endTimeInput,
-        lateGraceMinutes: Math.max(0, Math.min(60, Number(graceInput) || 10)),
-        students: importedStudents,
-      });
-      setCreateOpen(false);
-      setNameInput('');
-      setRoomInput('');
-      setImportedStudents([]);
-      setImportFileName('');
-      setSelectedClassId(created.id);
-      setSelectedClass(created);
-      setReloadKey((k) => k + 1);
-      notifyApiSuccess(`Đã tạo lớp "${created.name}" (${created.students.length} sinh viên).`);
+      if (editingClass) {
+        const updated = await updateClassroomApi(editingClass.id, { name: trimmedName });
+        if (selectedClassId === updated.id) setSelectedClass(updated);
+        setClassModalOpen(false);
+        setReloadKey((k) => k + 1);
+        notifyApiSuccess(`Đã cập nhật tên lớp thành "${updated.name}".`);
+      } else {
+        const created = await createClassroomApi({
+          name: trimmedName,
+          students: importedStudents,
+        });
+        setClassModalOpen(false);
+        setClassNameInput('');
+        setImportedStudents([]);
+        setImportFileName('');
+        setSelectedClassId(created.id);
+        setSelectedClass(created);
+        setClassTab('sessions');
+        setReloadKey((k) => k + 1);
+        notifyApiSuccess(`Đã tạo lớp "${created.name}" (${created.studentCount} sinh viên).`);
+      }
     } catch (err) {
-      notifyApiError(err, 'Tạo lớp học thất bại.');
-      setFormError(
+      notifyApiError(err, editingClass ? 'Cập nhật lớp học thất bại.' : 'Tạo lớp học thất bại.');
+      setClassFormError(
         err instanceof BackendApiError
           ? `[${err.code}] ${err.message}`
           : err instanceof Error
             ? err.message
-            : 'Tạo lớp học thất bại.',
+            : 'Lưu lớp học thất bại.',
       );
     } finally {
-      setSaving(false);
+      setSavingClass(false);
     }
   }
 
-  async function handleAppendExcelToSelectedClass(e: ChangeEvent<HTMLInputElement>) {
+  async function handleToggleClassLock(cls: ClassRoomSummary) {
+    if (actionBusy) return;
+    const nextStatus = cls.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
+    const label = nextStatus === 'LOCKED' ? 'khóa' : 'mở khóa';
+    if (!window.confirm(`Xác nhận ${label} lớp học "${cls.name}"?`)) return;
+
+    setActionBusy(true);
+    try {
+      const updated = await updateClassroomStatusApi(cls.id, nextStatus);
+      if (selectedClassId === updated.id) setSelectedClass(updated);
+      setReloadKey((k) => k + 1);
+      notifyApiSuccess(
+        nextStatus === 'LOCKED'
+          ? `Đã khóa lớp học "${cls.name}".`
+          : `Đã mở khóa lớp học "${cls.name}".`,
+      );
+    } catch (err) {
+      notifyApiError(err, `Không thể ${label} lớp học.`);
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleDeleteClassroom(cls: ClassRoomSummary) {
+    if (actionBusy) return;
+    if (
+      !window.confirm(
+        `Xác nhận xóa lớp "${cls.name}"?\nToàn bộ ca học (${cls.sessionCount} ca), danh sách sinh viên (${cls.studentCount} SV) và dữ liệu điểm danh sẽ bị xóa vĩnh viễn.`,
+      )
+    ) {
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await deleteClassroomApi(cls.id);
+      if (selectedClassId === cls.id) {
+        setSelectedClassId(null);
+        setSelectedClass(null);
+        setSelectedSessionId(null);
+        setSelectedSession(null);
+      }
+      setReloadKey((k) => k + 1);
+      notifyApiSuccess(`Đã xóa lớp "${cls.name}" cùng toàn bộ ca học và danh sách sinh viên.`);
+    } catch (err) {
+      notifyApiError(err, 'Xóa lớp học thất bại.');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleAppendExcelToClass(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !selectedClass || importingBusy) return;
@@ -345,15 +480,112 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     }
   }
 
-  async function handleTapAttendance(studentCode: string, phase: 'CHECK_IN' | 'CHECK_OUT') {
-    if (!selectedClass || tapBusyCode) return;
+  async function handleSessionModalSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (savingSession) return;
+    const trimmedRoom = roomInput.trim();
+    if (!trimmedRoom) {
+      setSessionFormError('Vui lòng nhập Phòng học.');
+      return;
+    }
+    if (parseTimeToMinutes(endTimeInput) <= parseTimeToMinutes(startTimeInput)) {
+      setSessionFormError('Giờ ra phải lớn hơn giờ vào.');
+      return;
+    }
+
+    setSavingSession(true);
+    setSessionFormError('');
+    try {
+      const payload = {
+        title: sessionTitleInput.trim() || undefined,
+        room: trimmedRoom,
+        date: dateInput || todayIso(),
+        startTime: startTimeInput,
+        endTime: endTimeInput,
+        lateGraceMinutes: Math.max(0, Math.min(60, Number(graceInput) || 10)),
+      };
+
+      if (editingSession) {
+        const updated = await updateAttendanceSessionApi(editingSession.id, payload);
+        if (selectedSessionId === updated.id) setSelectedSession(updated);
+        setSessionModalOpen(false);
+        setReloadKey((k) => k + 1);
+        notifyApiSuccess(`Đã cập nhật ca học "${updated.title}".`);
+      } else if (selectedClass) {
+        const created = await createAttendanceSessionApi(selectedClass.id, payload);
+        setSessionModalOpen(false);
+        setSelectedSessionId(created.id);
+        setSelectedSession(created);
+        setReloadKey((k) => k + 1);
+        notifyApiSuccess(`Đã tạo ca học "${created.title}" tại ${created.room}.`);
+      }
+    } catch (err) {
+      notifyApiError(err, editingSession ? 'Cập nhật ca học thất bại.' : 'Tạo ca học thất bại.');
+      setSessionFormError(
+        err instanceof BackendApiError
+          ? `[${err.code}] ${err.message}`
+          : err instanceof Error
+            ? err.message
+            : 'Lưu ca học thất bại.',
+      );
+    } finally {
+      setSavingSession(false);
+    }
+  }
+
+  async function handleToggleSessionLock(sess: AttendanceSessionSummary) {
+    if (actionBusy) return;
+    const nextStatus = sess.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
+    const label = nextStatus === 'LOCKED' ? 'khóa' : 'mở khóa';
+    if (!window.confirm(`Xác nhận ${label} ca học "${sess.title}" (${sess.date})?`)) return;
+
+    setActionBusy(true);
+    try {
+      const updated = await updateAttendanceSessionStatusApi(sess.id, nextStatus);
+      if (selectedSessionId === updated.id) setSelectedSession(updated);
+      setReloadKey((k) => k + 1);
+      notifyApiSuccess(
+        nextStatus === 'LOCKED'
+          ? `Đã khóa ca học "${sess.title}".`
+          : `Đã mở khóa ca học "${sess.title}".`,
+      );
+    } catch (err) {
+      notifyApiError(err, `Không thể ${label} ca học.`);
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleDeleteSession(sess: AttendanceSessionSummary) {
+    if (actionBusy) return;
+    if (!window.confirm(`Xác nhận xóa ca học "${sess.title}" (${sess.date}) và toàn bộ kết quả điểm danh của ca này?`)) {
+      return;
+    }
+    setActionBusy(true);
+    try {
+      await deleteAttendanceSessionApi(sess.id);
+      if (selectedSessionId === sess.id) {
+        setSelectedSessionId(null);
+        setSelectedSession(null);
+      }
+      setReloadKey((k) => k + 1);
+      notifyApiSuccess(`Đã xóa ca học "${sess.title}".`);
+    } catch (err) {
+      notifyApiError(err, 'Xóa ca học thất bại.');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function handleTapSession(studentCode: string, phase: 'CHECK_IN' | 'CHECK_OUT') {
+    if (!selectedSession || tapBusyCode) return;
     setTapBusyCode(`${studentCode}:${phase}`);
     try {
-      const res = await tapClassroomAttendanceApi(selectedClass.id, {
+      const res = await tapSessionAttendanceApi(selectedSession.id, {
         phase,
         studentCode,
       });
-      setSelectedClass((prev) => {
+      setSelectedSession((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
@@ -378,47 +610,261 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     }
   }
 
-  async function handleDeleteClassroom(cls: ClassRoomSummary) {
-    if (!window.confirm(`Xác nhận xóa lớp học "${cls.name}" và toàn bộ kết quả điểm danh của lớp này?`)) {
-      return;
-    }
-    try {
-      await deleteClassroomApi(cls.id);
-      if (selectedClassId === cls.id) {
-        setSelectedClassId(null);
-        setSelectedClass(null);
-      }
-      setReloadKey((k) => k + 1);
-      notifyApiSuccess(`Đã xóa lớp học "${cls.name}".`);
-    } catch (err) {
-      notifyApiError(err, 'Xóa lớp học thất bại.');
-    }
-  }
+  // ==================== SHARED MODALS ====================
+  const classModal = classModalOpen && (
+    <div className="detail-backdrop" onClick={() => !savingClass && setClassModalOpen(false)}>
+      <section
+        className="detail-panel form-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={editingClass ? 'Sửa lớp học' : 'Tạo lớp học mới'}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          className="close-detail"
+          type="button"
+          disabled={savingClass}
+          onClick={() => setClassModalOpen(false)}
+          aria-label="Đóng biểu mẫu"
+        >
+          ×
+        </button>
+        <span className="eyebrow">QUẢN LÝ LỚP HỌC · GIÁO VIÊN</span>
+        <h2>{editingClass ? `Sửa lớp học` : 'Tạo lớp học mới'}</h2>
+        {!editingClass && (
+          <p className="form-note">
+            Nhập tên lớp và nạp danh sách sinh viên từ file Excel. Sau khi tạo lớp, bạn vào lớp để tạo các ca học (phòng học, giờ vào, giờ ra).
+          </p>
+        )}
 
-  // ==================== VIEW 2: CHI TIẾT LỚP HỌC & ĐIỂM DANH ====================
-  if (selectedClassId !== null) {
-    if (detailLoading && !selectedClass) {
+        <form onSubmit={handleClassModalSubmit} className="student-form">
+          <label>
+            Tên lớp học *
+            <input
+              required
+              value={classNameInput}
+              onChange={(e) => setClassNameInput(e.target.value)}
+              placeholder="vd: Lập trình nhúng & Thẻ thông minh (L01)"
+            />
+          </label>
+
+          {!editingClass && (
+            <>
+              <label>
+                Danh sách sinh viên từ file Excel (.xlsx, .xls, .csv)
+                <input
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={(e) => void handleCreateClassExcelChange(e)}
+                />
+                <small className="muted">
+                  File Excel cần có cột <code>MaSV</code> (hoặc <code>Mã SV</code>) và{' '}
+                  <code>HoTen</code> (hoặc <code>Họ tên</code>).{' '}
+                  <button
+                    type="button"
+                    style={{
+                      border: 'none',
+                      background: 'none',
+                      color: '#4e73df',
+                      textDecoration: 'underline',
+                      cursor: 'pointer',
+                      padding: 0,
+                      fontWeight: 600,
+                    }}
+                    onClick={downloadExcelTemplate}
+                  >
+                    Tải file mẫu (.xlsx)
+                  </button>
+                </small>
+              </label>
+
+              {importedStudents.length > 0 && (
+                <div className="notice" role="status">
+                  Đã đọc <strong>{importedStudents.length} sinh viên</strong> từ{' '}
+                  <code className="mono">{importFileName}</code> (vd:{' '}
+                  {importedStudents
+                    .slice(0, 3)
+                    .map((s) => `${s.studentCode} - ${s.fullName}`)
+                    .join(', ')}
+                  {importedStudents.length > 3 ? '…' : ''}).
+                </div>
+              )}
+            </>
+          )}
+
+          {classFormError && (
+            <p className="form-error" role="alert">
+              {classFormError}
+            </p>
+          )}
+
+          <div className="form-actions">
+            <button
+              type="button"
+              className="refresh"
+              disabled={savingClass}
+              onClick={() => setClassModalOpen(false)}
+            >
+              Hủy
+            </button>
+            <button type="submit" className="primary-button" disabled={savingClass}>
+              {savingClass
+                ? 'Đang lưu…'
+                : editingClass
+                  ? 'Lưu thay đổi'
+                  : 'Tạo lớp học'}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+
+  const sessionModal = sessionModalOpen && (
+    <div className="detail-backdrop" onClick={() => !savingSession && setSessionModalOpen(false)}>
+      <section
+        className="detail-panel form-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label={editingSession ? 'Sửa ca học' : 'Tạo ca học mới'}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          className="close-detail"
+          type="button"
+          disabled={savingSession}
+          onClick={() => setSessionModalOpen(false)}
+          aria-label="Đóng biểu mẫu"
+        >
+          ×
+        </button>
+        <span className="eyebrow">
+          {selectedClass?.name ?? selectedSession?.classroomName ?? 'CA HỌC'}
+        </span>
+        <h2>{editingSession ? `Sửa ca học: ${editingSession.title}` : 'Tạo ca học mới'}</h2>
+        {!editingSession && selectedClass && (
+          <p className="form-note">
+            Hệ thống sẽ tự động nạp toàn bộ <strong>{selectedClass.studentCount} sinh viên</strong> của lớp vào ca học này.
+          </p>
+        )}
+
+        <form onSubmit={handleSessionModalSubmit} className="student-form">
+          <label>
+            Tên ca học / buổi điểm danh
+            <input
+              value={sessionTitleInput}
+              onChange={(e) => setSessionTitleInput(e.target.value)}
+              placeholder="vd: Ca 1 - Lý thuyết"
+            />
+          </label>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label>
+              Phòng học *
+              <input
+                required
+                value={roomInput}
+                onChange={(e) => setRoomInput(e.target.value)}
+                placeholder="vd: P.302 - Nhà A2"
+              />
+            </label>
+            <label>
+              Ngày học *
+              <input
+                type="date"
+                required
+                value={dateInput}
+                onChange={(e) => setDateInput(e.target.value)}
+              />
+            </label>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
+            <label>
+              Giờ vào *
+              <input
+                type="time"
+                required
+                value={startTimeInput}
+                onChange={(e) => setStartTimeInput(e.target.value)}
+              />
+            </label>
+            <label>
+              Giờ ra *
+              <input
+                type="time"
+                required
+                value={endTimeInput}
+                onChange={(e) => setEndTimeInput(e.target.value)}
+              />
+            </label>
+            <label>
+              Cho phép trễ (phút)
+              <input
+                type="number"
+                min={0}
+                max={60}
+                value={graceInput}
+                onChange={(e) => setGraceInput(e.target.value)}
+              />
+            </label>
+          </div>
+
+          {sessionFormError && (
+            <p className="form-error" role="alert">
+              {sessionFormError}
+            </p>
+          )}
+
+          <div className="form-actions">
+            <button
+              type="button"
+              className="refresh"
+              disabled={savingSession}
+              onClick={() => setSessionModalOpen(false)}
+            >
+              Hủy
+            </button>
+            <button type="submit" className="primary-button" disabled={savingSession}>
+              {savingSession
+                ? 'Đang lưu…'
+                : editingSession
+                  ? 'Lưu thay đổi'
+                  : 'Tạo ca học'}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+
+  // ==================== LEVEL 3: CHI TIẾT CA HỌC ====================
+  if (selectedSessionId !== null) {
+    if (sessionLoading && !selectedSession) {
       return (
         <div className="panel load-state" role="status">
-          Đang tải chi tiết điểm danh lớp học…
+          Đang tải chi tiết ca học…
         </div>
       );
     }
-    if (detailError || !selectedClass) {
+    if (sessionError || !selectedSession) {
       return (
         <section className="panel" style={{ padding: 20 }}>
           <p className="form-error" role="alert">
-            {detailError || 'Không tìm thấy lớp học.'}
+            {sessionError || 'Không tìm thấy ca học.'}
           </p>
-          <button type="button" className="refresh" onClick={() => setSelectedClassId(null)}>
-            ← Quay lại danh sách lớp
+          <button type="button" className="refresh" onClick={() => setSelectedSessionId(null)}>
+            ← Quay lại lớp học
           </button>
         </section>
       );
     }
 
-    const stats = selectedClass.stats;
-    const filteredStudents = selectedClass.students.filter((s) => {
+    const stats = selectedSession.stats;
+    const isSessionLocked =
+      selectedSession.status === 'LOCKED' || selectedSession.classroomStatus === 'LOCKED';
+
+    const filteredStudents = selectedSession.students.filter((s) => {
       if (statusFilter === 'COMPLETED') {
         if (!s.completed) return false;
       } else if (statusFilter !== 'ALL' && s.checkInStatus !== statusFilter) {
@@ -503,18 +949,26 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           <button
             type="button"
             className="act-btn act-detail"
-            disabled={Boolean(tapBusyCode)}
-            onClick={() => void handleTapAttendance(s.studentCode, 'CHECK_IN')}
-            title="Quẹt thẻ điểm danh đầu giờ (ECDSA 0x52)"
+            disabled={isSessionLocked || Boolean(tapBusyCode)}
+            onClick={() => void handleTapSession(s.studentCode, 'CHECK_IN')}
+            title={
+              isSessionLocked
+                ? 'Ca học hoặc lớp học đang bị khóa'
+                : 'Quẹt thẻ điểm danh đầu giờ (ECDSA 0x52)'
+            }
           >
             {busyIn ? 'Đang quẹt…' : 'Quẹt vào'}
           </button>
           <button
             type="button"
             className="act-btn"
-            disabled={Boolean(tapBusyCode) || s.checkInStatus === 'ABSENT'}
-            onClick={() => void handleTapAttendance(s.studentCode, 'CHECK_OUT')}
-            title="Quẹt thẻ điểm danh cuối giờ (ECDSA 0x52)"
+            disabled={isSessionLocked || Boolean(tapBusyCode) || s.checkInStatus === 'ABSENT'}
+            onClick={() => void handleTapSession(s.studentCode, 'CHECK_OUT')}
+            title={
+              isSessionLocked
+                ? 'Ca học hoặc lớp học đang bị khóa'
+                : 'Quẹt thẻ điểm danh cuối giờ (ECDSA 0x52)'
+            }
           >
             {busyOut ? 'Đang quẹt…' : 'Quẹt ra'}
           </button>
@@ -538,38 +992,44 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             type="button"
             className="refresh"
             onClick={() => {
-              setSelectedClassId(null);
+              setSelectedSessionId(null);
               setStudentSearch('');
               setStatusFilter('ALL');
             }}
           >
-            ← Quay lại danh sách lớp
+            ← Quay lại lớp {selectedSession.classroomName}
           </button>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input
-              ref={appendExcelRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              style={{ display: 'none' }}
-              onChange={(e) => void handleAppendExcelToSelectedClass(e)}
-            />
-            <button type="button" className="refresh" onClick={downloadExcelTemplate}>
-              Tải Excel mẫu
+            <button
+              type="button"
+              className="refresh"
+              disabled={actionBusy}
+              onClick={() => openEditSessionModal(selectedSession)}
+            >
+              Sửa ca học
             </button>
             <button
               type="button"
               className="refresh"
-              disabled={importingBusy}
-              onClick={() => appendExcelRef.current?.click()}
+              disabled={actionBusy}
+              onClick={() => void handleToggleSessionLock(selectedSession)}
             >
-              {importingBusy ? 'Đang import…' : '+ Import Excel thêm SV'}
+              {selectedSession.status === 'LOCKED' ? 'Mở khóa ca' : 'Khóa ca'}
+            </button>
+            <button
+              type="button"
+              className="act-btn act-delete"
+              disabled={actionBusy}
+              onClick={() => void handleDeleteSession(selectedSession)}
+            >
+              Xóa ca
             </button>
             <button
               type="button"
               className="primary-button"
-              onClick={() => exportAttendanceReport(selectedClass)}
+              onClick={() => exportSessionReport(selectedSession)}
             >
-              Xuất Excel điểm danh
+              Xuất Excel
             </button>
           </div>
         </div>
@@ -577,14 +1037,19 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         <section className="panel" style={{ padding: '16px 20px', marginBottom: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
             <div>
-              <span className="eyebrow">CHI TIẾT LỚP HỌC & ĐIỂM DANH</span>
-              <h2 style={{ margin: '4px 0 6px' }}>{selectedClass.name}</h2>
+              <span className="eyebrow">
+                {selectedSession.classroomName} · CHI TIẾT CA HỌC
+              </span>
+              <h2 style={{ margin: '4px 0 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                {selectedSession.title}
+                <Badge value={selectedSession.status} />
+              </h2>
               <p className="muted" style={{ margin: 0 }}>
-                Phòng: <strong>{selectedClass.room}</strong> · Ngày:{' '}
-                <strong>{selectedClass.date}</strong> · Giờ vào:{' '}
-                <strong>{selectedClass.startTime}</strong> · Giờ ra:{' '}
-                <strong>{selectedClass.endTime}</strong> · Giáo viên:{' '}
-                <strong className="mono">{selectedClass.teacherUsername}</strong>
+                Phòng: <strong>{selectedSession.room}</strong> · Ngày:{' '}
+                <strong>{selectedSession.date}</strong> · Giờ vào:{' '}
+                <strong>{selectedSession.startTime}</strong> · Giờ ra:{' '}
+                <strong>{selectedSession.endTime}</strong> · Giáo viên:{' '}
+                <strong className="mono">{selectedSession.teacherUsername}</strong>
               </p>
             </div>
             <div style={{ alignSelf: 'center' }}>
@@ -594,6 +1059,13 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               </span>
             </div>
           </div>
+          {isSessionLocked && (
+            <p className="form-error" role="status" style={{ marginTop: 12, marginBottom: 0 }}>
+              {selectedSession.classroomStatus === 'LOCKED'
+                ? 'Lớp học đang bị khóa — tạm ngưng quẹt thẻ điểm danh.'
+                : 'Ca học này đang bị khóa — tạm ngưng quẹt thẻ điểm danh.'}
+            </p>
+          )}
         </section>
 
         <div className="kpi-grid">
@@ -601,9 +1073,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             <div className="kpi-body">
               <span className="kpi-label text-primary">Tổng sĩ số</span>
               <span className="kpi-value">{stats.total} sinh viên</span>
-              <span className="kpi-sub">
-                Hoàn thành buổi học: {stats.completed} SV
-              </span>
+              <span className="kpi-sub">Hoàn thành buổi học: {stats.completed} SV</span>
             </div>
           </article>
           <article className="kpi-card border-success">
@@ -611,7 +1081,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               <span className="kpi-label text-success">Đúng giờ</span>
               <span className="kpi-value">{stats.onTime} sinh viên</span>
               <span className="kpi-sub">
-                {stats.total > 0 ? Math.round((stats.onTime / stats.total) * 100) : 0}% sĩ số lớp
+                {stats.total > 0 ? Math.round((stats.onTime / stats.total) * 100) : 0}% sĩ số ca
               </span>
             </div>
           </article>
@@ -620,7 +1090,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               <span className="kpi-label text-warning">Muộn giờ</span>
               <span className="kpi-value">{stats.late} sinh viên</span>
               <span className="kpi-sub">
-                Sau {selectedClass.startTime} (+{selectedClass.lateGraceMinutes} phút)
+                Sau {selectedSession.startTime} (+{selectedSession.lateGraceMinutes} phút)
               </span>
             </div>
           </article>
@@ -682,54 +1152,263 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               'Đầu đọc thẻ',
             ]}
             rows={studentRows}
-            empty="Lớp chưa có sinh viên nào. Hãy bấm '+ Import Excel thêm SV' để nạp danh sách."
+            empty="Ca học chưa có sinh viên nào."
           />
         </section>
+
+        {sessionModal}
       </>
     );
   }
 
-  // ==================== VIEW 1: DANH SÁCH LỚP HỌC ====================
-  const classRows = classrooms.map((cls) => {
-    const st = cls.stats;
-    return [
-      <div key="name">
-        <strong>{cls.name}</strong>
-        <div className="muted" style={{ fontSize: 12 }}>
-          GV: <span className="mono">{cls.teacherUsername}</span>
+  // ==================== LEVEL 2: CHI TIẾT LỚP HỌC (CA HỌC + DANH SÁCH SV) ====================
+  if (selectedClassId !== null) {
+    if (classLoading && !selectedClass) {
+      return (
+        <div className="panel load-state" role="status">
+          Đang tải thông tin lớp học…
         </div>
-      </div>,
-      cls.room,
+      );
+    }
+    if (classError || !selectedClass) {
+      return (
+        <section className="panel" style={{ padding: 20 }}>
+          <p className="form-error" role="alert">
+            {classError || 'Không tìm thấy lớp học.'}
+          </p>
+          <button type="button" className="refresh" onClick={() => setSelectedClassId(null)}>
+            ← Quay lại danh sách lớp
+          </button>
+        </section>
+      );
+    }
+
+    const isClassLocked = selectedClass.status === 'LOCKED';
+
+    const sessionRows = selectedClass.sessions.map((sess) => [
+      <strong key="title">{sess.title}</strong>,
+      sess.room,
       <span key="date" className="mono">
-        {cls.date}
+        {sess.date}
       </span>,
       <span key="time" className="mono">
-        {cls.startTime} – {cls.endTime}
+        {sess.startTime} – {sess.endTime}
       </span>,
-      <span key="total">{st.total} SV</span>,
-      <div key="summary" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        <Badge value="ACTIVE" label={`Đúng: ${st.onTime}`} />
-        <Badge value="PENDING" label={`Muộn: ${st.late}`} />
-        <Badge value="REVOKED" label={`Vắng: ${st.absent}`} />
+      <Badge key="st" value={sess.status} />,
+      <div key="stats" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <Badge value="ACTIVE" label={`Đúng: ${sess.stats.onTime}`} />
+        <Badge value="PENDING" label={`Muộn: ${sess.stats.late}`} />
+        <Badge value="REVOKED" label={`Vắng: ${sess.stats.absent}`} />
       </div>,
-      <div key="actions" style={{ display: 'flex', gap: 6 }}>
-        <button
-          type="button"
-          className="act-btn act-detail"
-          onClick={() => setSelectedClassId(cls.id)}
+      <span key="comp" className="mono">
+        {sess.stats.completed}/{sess.stats.total}
+      </span>,
+      <RowActions
+        key="act"
+        disabled={actionBusy}
+        isLocked={sess.status === 'LOCKED'}
+        onDetail={() => setSelectedSessionId(sess.id)}
+        onLock={() => void handleToggleSessionLock(sess)}
+        onEdit={() => openEditSessionModal(sess)}
+        onDelete={() => void handleDeleteSession(sess)}
+      />,
+    ]);
+
+    const rosterRows = selectedClass.students.map((st, idx) => [
+      idx + 1,
+      <span key="code" className="mono">
+        {st.studentCode}
+      </span>,
+      <strong key="name">{st.fullName}</strong>,
+      st.className || '—',
+      <span key="card" className="mono">
+        {st.cardNumber || 'Chưa có thẻ'}
+      </span>,
+    ]);
+
+    return (
+      <>
+        <div
+          style={{
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
         >
-          Xem điểm danh
-        </button>
-        <button
-          type="button"
-          className="act-btn act-delete"
-          onClick={() => void handleDeleteClassroom(cls)}
-        >
-          Xóa
-        </button>
-      </div>,
-    ];
-  });
+          <button
+            type="button"
+            className="refresh"
+            onClick={() => {
+              setSelectedClassId(null);
+              setClassTab('sessions');
+            }}
+          >
+            ← Quay lại danh sách lớp
+          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input
+              ref={appendExcelRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              style={{ display: 'none' }}
+              onChange={(e) => void handleAppendExcelToClass(e)}
+            />
+            <button
+              type="button"
+              className="refresh"
+              disabled={actionBusy}
+              onClick={() => openEditClassModal(selectedClass)}
+            >
+              Sửa lớp
+            </button>
+            <button
+              type="button"
+              className="refresh"
+              disabled={actionBusy}
+              onClick={() => void handleToggleClassLock(selectedClass)}
+            >
+              {isClassLocked ? 'Mở khóa lớp' : 'Khóa lớp'}
+            </button>
+            <button
+              type="button"
+              className="act-btn act-delete"
+              disabled={actionBusy}
+              onClick={() => void handleDeleteClassroom(selectedClass)}
+            >
+              Xóa lớp
+            </button>
+            <button
+              type="button"
+              className="refresh"
+              disabled={isClassLocked || importingBusy}
+              onClick={() => appendExcelRef.current?.click()}
+            >
+              {importingBusy ? 'Đang import…' : '+ Import Excel thêm SV'}
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={isClassLocked}
+              onClick={() => openCreateSessionModal(selectedClass)}
+            >
+              + Tạo ca học
+            </button>
+          </div>
+        </div>
+
+        <section className="panel" style={{ padding: '16px 20px', marginBottom: 20 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <span className="eyebrow">CHI TIẾT LỚP HỌC</span>
+              <h2 style={{ margin: '4px 0 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                {selectedClass.name}
+                <Badge value={selectedClass.status} />
+              </h2>
+              <p className="muted" style={{ margin: 0 }}>
+                Giáo viên: <strong className="mono">{selectedClass.teacherUsername}</strong> · Sĩ số:{' '}
+                <strong>{selectedClass.studentCount} sinh viên</strong> · Số ca học:{' '}
+                <strong>{selectedClass.sessionCount} ca</strong>
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignSelf: 'center' }}>
+              <button
+                type="button"
+                className={classTab === 'sessions' ? 'primary-button' : 'refresh'}
+                onClick={() => setClassTab('sessions')}
+              >
+                Ca học ({selectedClass.sessions.length})
+              </button>
+              <button
+                type="button"
+                className={classTab === 'students' ? 'primary-button' : 'refresh'}
+                onClick={() => setClassTab('students')}
+              >
+                Danh sách SV ({selectedClass.students.length})
+              </button>
+            </div>
+          </div>
+          {isClassLocked && (
+            <p className="form-error" role="status" style={{ marginTop: 12, marginBottom: 0 }}>
+              Lớp học đang bị khóa — không thể tạo thêm ca học, import sinh viên hoặc quẹt thẻ điểm danh.
+            </p>
+          )}
+        </section>
+
+        {classTab === 'sessions' ? (
+          <section className="panel table-panel">
+            <div className="panel-head">
+              <div>
+                <h2>Danh sách ca học (buổi điểm danh)</h2>
+              </div>
+              <div className="panel-head-actions">
+                <span className="quiet-pill">{selectedClass.sessions.length} ca học</span>
+              </div>
+            </div>
+            <DataTable
+              headings={[
+                'Tên ca học',
+                'Phòng học',
+                'Ngày học',
+                'Giờ vào – Giờ ra',
+                'Trạng thái',
+                'Thống kê (Đúng / Muộn / Vắng)',
+                'Hoàn thành',
+                'Thao tác',
+              ]}
+              rows={sessionRows}
+              empty="Lớp này chưa có ca học nào. Hãy bấm '+ Tạo ca học' để tạo buổi điểm danh mới."
+            />
+          </section>
+        ) : (
+          <section className="panel table-panel">
+            <div className="panel-head">
+              <div>
+                <h2>Danh sách sinh viên trong lớp</h2>
+              </div>
+              <div className="panel-head-actions">
+                <span className="quiet-pill">{selectedClass.students.length} sinh viên</span>
+              </div>
+            </div>
+            <DataTable
+              headings={['STT', 'Mã SV', 'Họ và tên', 'Lớp hành chính', 'Số thẻ']}
+              rows={rosterRows}
+              empty="Chưa có sinh viên nào trong lớp. Hãy bấm '+ Import Excel thêm SV' để nạp danh sách."
+            />
+          </section>
+        )}
+
+        {classModal}
+        {sessionModal}
+      </>
+    );
+  }
+
+  // ==================== LEVEL 1: DANH SÁCH LỚP HỌC ====================
+  const classRows = classrooms.map((cls) => [
+    <strong key="name">{cls.name}</strong>,
+    <span key="gv" className="mono">
+      {cls.teacherUsername}
+    </span>,
+    <Badge key="st" value={cls.status} />,
+    <span key="sv">{cls.studentCount} SV</span>,
+    <span key="sess">{cls.sessionCount} ca</span>,
+    formatDate(cls.createdAt),
+    <RowActions
+      key="actions"
+      disabled={actionBusy}
+      isLocked={cls.status === 'LOCKED'}
+      onDetail={() => {
+        setSelectedClassId(cls.id);
+        setClassTab('sessions');
+      }}
+      onLock={() => void handleToggleClassLock(cls)}
+      onEdit={() => openEditClassModal(cls)}
+      onDelete={() => void handleDeleteClassroom(cls)}
+    />,
+  ]);
 
   return (
     <>
@@ -738,7 +1417,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           <div>
             <h2>
               {isAdmin
-                ? 'Danh sách lớp học & điểm danh'
+                ? 'Danh sách lớp học'
                 : `Lớp học của tôi (${currentUser?.username ?? ''})`}
             </h2>
           </div>
@@ -747,14 +1426,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             <button type="button" className="refresh" onClick={downloadExcelTemplate}>
               Tải Excel mẫu
             </button>
-            <button
-              type="button"
-              className="primary-button"
-              onClick={() => {
-                setFormError('');
-                setCreateOpen(true);
-              }}
-            >
+            <button type="button" className="primary-button" onClick={openCreateClassModal}>
               + Tạo lớp học
             </button>
           </div>
@@ -772,15 +1444,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             <input
               value={classSearch}
               onChange={(e) => setClassSearch(e.target.value)}
-              placeholder="Tên lớp, phòng học…"
-            />
-          </label>
-          <label className="filter-label">
-            Ngày học
-            <input
-              type="date"
-              value={classDateFilter}
-              onChange={(e) => setClassDateFilter(e.target.value)}
+              placeholder="Nhập tên lớp học…"
             />
           </label>
         </div>
@@ -793,11 +1457,11 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           <DataTable
             headings={[
               'Tên lớp học',
-              'Phòng học',
-              'Ngày học',
-              'Giờ vào – Giờ ra',
+              'Giáo viên',
+              'Trạng thái',
               'Sĩ số',
-              'Thống kê (Đúng / Muộn / Vắng)',
+              'Số ca học',
+              'Ngày tạo',
               'Thao tác',
             ]}
             rows={classRows}
@@ -806,153 +1470,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         )}
       </section>
 
-      {createOpen && (
-        <div className="detail-backdrop" onClick={() => !saving && setCreateOpen(false)}>
-          <section
-            className="detail-panel form-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Tạo lớp học mới"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="close-detail"
-              type="button"
-              disabled={saving}
-              onClick={() => setCreateOpen(false)}
-              aria-label="Đóng biểu mẫu"
-            >
-              ×
-            </button>
-            <span className="eyebrow">QUẢN LÝ LỚP HỌC · GIÁO VIÊN</span>
-            <h2>Tạo lớp học mới</h2>
-
-            <form onSubmit={handleCreateClassSubmit} className="student-form">
-              <label>
-                Tên lớp học *
-                <input
-                  required
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="vd: Lập trình nhúng & Thẻ thông minh (L01)"
-                />
-              </label>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <label>
-                  Phòng học *
-                  <input
-                    required
-                    value={roomInput}
-                    onChange={(e) => setRoomInput(e.target.value)}
-                    placeholder="vd: P.302 - Nhà A2"
-                  />
-                </label>
-                <label>
-                  Ngày học *
-                  <input
-                    type="date"
-                    required
-                    value={dateInput}
-                    onChange={(e) => setDateInput(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-                <label>
-                  Giờ vào *
-                  <input
-                    type="time"
-                    required
-                    value={startTimeInput}
-                    onChange={(e) => setStartTimeInput(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Giờ ra *
-                  <input
-                    type="time"
-                    required
-                    value={endTimeInput}
-                    onChange={(e) => setEndTimeInput(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Cho phép trễ (phút)
-                  <input
-                    type="number"
-                    min={0}
-                    max={60}
-                    value={graceInput}
-                    onChange={(e) => setGraceInput(e.target.value)}
-                  />
-                </label>
-              </div>
-
-              <label>
-                Import danh sách sinh viên từ file Excel (.xlsx, .xls, .csv)
-                <input
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  onChange={(e) => void handleCreateModalExcelChange(e)}
-                />
-                <small className="muted">
-                  File Excel cần có cột <code>MaSV</code> (hoặc <code>Mã SV</code>) và{' '}
-                  <code>HoTen</code> (hoặc <code>Họ tên</code>).{' '}
-                  <button
-                    type="button"
-                    style={{
-                      border: 'none',
-                      background: 'none',
-                      color: '#4e73df',
-                      textDecoration: 'underline',
-                      cursor: 'pointer',
-                      padding: 0,
-                      fontWeight: 600,
-                    }}
-                    onClick={downloadExcelTemplate}
-                  >
-                    Tải file mẫu (.xlsx)
-                  </button>
-                </small>
-              </label>
-
-              {importedStudents.length > 0 && (
-                <div className="notice" role="status">
-                  Đã đọc <strong>{importedStudents.length} sinh viên</strong> từ{' '}
-                  <code className="mono">{importFileName}</code> (vd:{' '}
-                  {importedStudents
-                    .slice(0, 3)
-                    .map((s) => `${s.studentCode} - ${s.fullName}`)
-                    .join(', ')}
-                  {importedStudents.length > 3 ? '…' : ''}).
-                </div>
-              )}
-
-              {formError && (
-                <p className="form-error" role="alert">
-                  {formError}
-                </p>
-              )}
-
-              <div className="form-actions">
-                <button
-                  type="button"
-                  className="refresh"
-                  disabled={saving}
-                  onClick={() => setCreateOpen(false)}
-                >
-                  Hủy
-                </button>
-                <button type="submit" className="primary-button" disabled={saving}>
-                  {saving ? 'Đang tạo lớp…' : 'Tạo lớp học'}
-                </button>
-              </div>
-            </form>
-          </section>
-        </div>
-      )}
+      {classModal}
     </>
   );
 }
