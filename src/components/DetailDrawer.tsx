@@ -17,9 +17,11 @@ export function DetailDrawer({
   data,
   section,
   id,
+  mode = 'view',
   currentUser,
   onClose,
   onEdit,
+  onSwitchToEdit,
   onCreateCard,
   onOpenCard,
   onUpdated,
@@ -27,9 +29,11 @@ export function DetailDrawer({
   data: AdminDashboardData;
   section: AdminSection;
   id: string;
+  mode?: 'view' | 'edit';
   currentUser: AuthUser | null;
   onClose: () => void;
   onEdit: (id: string) => void;
+  onSwitchToEdit?: () => void;
   onCreateCard: (id: string) => void;
   onOpenCard: (cardId: string) => void;
   onUpdated: (notice: string) => void;
@@ -64,15 +68,17 @@ export function DetailDrawer({
       />
     );
   } else if (section === 'cards' && card) {
-    eyebrow = 'CHI TIẾT THẺ';
+    eyebrow = mode === 'edit' ? 'SỬA THẺ' : 'CHI TIẾT THẺ';
     title = card.cardNumber;
     content = (
       <CardDetail
         card={card}
         owner={owner}
+        mode={mode}
         canCreate={hasPermission(currentUser, 'card_create')}
         canEdit={hasPermission(currentUser, 'card_edit')}
         canDelete={hasPermission(currentUser, 'card_delete')}
+        onStartEdit={onSwitchToEdit}
         onCardUpdated={onUpdated}
       />
     );

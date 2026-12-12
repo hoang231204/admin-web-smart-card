@@ -181,6 +181,7 @@ export default function App() {
   const [dateTo, setDateTo] = useState('');
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState('');
+  const [detailMode, setDetailMode] = useState<'view' | 'edit'>('view');
   const [formStudent, setFormStudent] = useState<string | null>(null);
   const [showCardForm, setShowCardForm] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -347,9 +348,9 @@ export default function App() {
         );
       }
       const isCurrentlyLocked = currentStatus === 'SUSPENDED' || currentStatus === 'BLOCKED';
-      const action = isCurrentlyLocked ? 'REACTIVATE' : 'SUSPEND';
+      const action = isCurrentlyLocked ? 'REACTIVATE' : 'BLOCKED';
       await updateCardStatusApi(id, action);
-      return action === 'SUSPEND' ? 'Đã tạm dừng thẻ' : 'Đã mở khóa thẻ';
+      return action === 'BLOCKED' ? 'Đã khóa thẻ' : 'Đã mở khóa thẻ';
     }
     if (section === 'wallets') {
       const nextStatus = currentStatus === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
@@ -702,9 +703,15 @@ export default function App() {
             showLock={canEditCard}
             showEdit={canEditCard}
             showDelete={canDeleteCard}
-            onDetail={() => setDetail(item.id)}
+            onDetail={() => {
+              setDetailMode('view');
+              setDetail(item.id);
+            }}
             onLock={() => void handleRowLock(item.id, item.cardNumber, item.status)}
-            onEdit={() => setDetail(item.id)}
+            onEdit={() => {
+              setDetailMode('edit');
+              setDetail(item.id);
+            }}
             onDelete={() => void handleRowDelete(item.id, item.cardNumber)}
           />,
         ];
@@ -1205,22 +1212,31 @@ export default function App() {
           data={data}
           section={section}
           id={detail}
+          mode={detailMode}
           currentUser={authUser}
-          onClose={() => setDetail('')}
+          onClose={() => {
+            setDetail('');
+            setDetailMode('view');
+          }}
           onEdit={(id) => {
             setDetail('');
+            setDetailMode('view');
             setFormStudent(id);
           }}
+          onSwitchToEdit={() => setDetailMode('edit')}
           onCreateCard={() => {
             setDetail('');
+            setDetailMode('view');
             setShowCardForm(true);
           }}
           onOpenCard={(cardId) => {
             changeSection('cards');
+            setDetailMode('view');
             setDetail(cardId);
           }}
           onUpdated={() => {
             setDetail('');
+            setDetailMode('view');
             setRefresh((value) => value + 1);
           }}
         />
