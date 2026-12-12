@@ -6,6 +6,8 @@ export type AdminSection =
   | 'overview'
   | 'students'
   | 'cards'
+  | 'teachers'
+  | 'rooms'
   | 'attendance'
   | 'wallets'
   | 'orders'
@@ -178,10 +180,39 @@ export interface AttendanceSessionDetail extends AttendanceSessionSummary {
   students: ClassStudentAttendance[];
 }
 
+export interface TeacherItem {
+  id: number;
+  userId: number;
+  teacherCode: string;
+  username: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  department: string | null;
+  status: 'ACTIVE' | 'LOCKED';
+  classroomCount: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface RoomItem {
+  id: number;
+  code: string;
+  name: string;
+  building: string | null;
+  capacity: number;
+  status: 'ACTIVE' | 'LOCKED';
+  classroomCount: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface ClassRoomSummary {
   id: number;
   name: string;
   status: 'ACTIVE' | 'LOCKED';
+  roomId?: number | null;
+  room?: string | null;
   teacherId: number;
   teacherUsername: string;
   studentCount: number;

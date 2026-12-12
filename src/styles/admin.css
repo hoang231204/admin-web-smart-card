@@ -888,6 +888,16 @@
   background: #dce7ff;
 }
 
+.act-create {
+  background: #e4f8f0;
+  color: #13855c;
+  border-color: #b7eed5;
+}
+
+.act-create:hover:not(:disabled) {
+  background: #cff3e4;
+}
+
 .act-lock {
   background: #fff6df;
   color: #a87504;

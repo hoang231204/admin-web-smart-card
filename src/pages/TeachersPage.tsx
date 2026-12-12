@@ -1,0 +1,489 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import type { AuthUser, TeacherItem } from '../types/admin';
+import {
+  BackendApiError,
+  createTeacherApi,
+  deleteTeacherApi,
+  listTeachersApi,
+  notifyApiError,
+  notifyApiSuccess,
+  updateTeacherApi,
+  updateTeacherStatusApi,
+} from '../services/api';
+import { formatDate } from '../utils/format';
+import { Badge } from '../components/Badge';
+import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
+import { DataTable } from '../components/DataTable';
+import { Pager } from '../components/Pager';
+import { RowActions } from '../components/RowActions';
+
+const PAGE_SIZE = 10;
+
+export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) {
+  const canManage = currentUser?.role === 'ADMIN';
+
+  const [teachers, setTeachers] = useState<TeacherItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'LOCKED'>('ALL');
+  const [page, setPage] = useState(1);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const [detailTeacher, setDetailTeacher] = useState<TeacherItem | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<TeacherItem | null>(null);
+
+  const [teacherCode, setTeacherCode] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [department, setDepartment] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    listTeachersApi({}, controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setTeachers(list);
+        }
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setError(
+          err instanceof BackendApiError
+            ? `[${err.code}] ${err.message}`
+            : err instanceof Error
+              ? err.message
+              : 'Không tải được danh sách giáo viên.',
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  function openCreate() {
+    setEditing(null);
+    setTeacherCode('');
+    setFullName('');
+    setUsername('');
+    setPassword('');
+    setEmail('');
+    setPhone('');
+    setDepartment('');
+    setFormError('');
+    setFormOpen(true);
+  }
+
+  function openEdit(item: TeacherItem) {
+    setDetailTeacher(null);
+    setEditing(item);
+    setTeacherCode(item.teacherCode);
+    setFullName(item.fullName);
+    setUsername(item.username);
+    setPassword('');
+    setEmail(item.email ?? '');
+    setPhone(item.phone ?? '');
+    setDepartment(item.department ?? '');
+    setFormError('');
+    setFormOpen(true);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+
+    if (!teacherCode.trim()) {
+      setFormError('Vui lòng nhập mã giáo viên.');
+      return;
+    }
+    if (!fullName.trim()) {
+      setFormError('Vui lòng nhập họ tên giáo viên.');
+      return;
+    }
+    if (!editing && password && password.length < 6) {
+      setFormError('Mật khẩu phải có ít nhất 6 ký tự (hoặc để trống để dùng 123456).');
+      return;
+    }
+    if (editing && password && password.length < 6) {
+      setFormError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      return;
+    }
+
+    setSaving(true);
+    setFormError('');
+    try {
+      if (editing) {
+        await updateTeacherApi(editing.userId, {
+          teacherCode: teacherCode.trim().toUpperCase(),
+          fullName: fullName.trim(),
+          email: email.trim() || null,
+          phone: phone.trim() || null,
+          department: department.trim() || null,
+          ...(password.trim() ? { password: password.trim() } : {}),
+        });
+        notifyApiSuccess(`Đã cập nhật giáo viên ${fullName.trim()}.`);
+      } else {
+        await createTeacherApi({
+          teacherCode: teacherCode.trim().toUpperCase(),
+          fullName: fullName.trim(),
+          username: username.trim() || teacherCode.trim().toUpperCase(),
+          password: password.trim() || '123456',
+          email: email.trim() || null,
+          phone: phone.trim() || null,
+          department: department.trim() || null,
+        });
+        notifyApiSuccess(`Đã thêm giáo viên ${fullName.trim()} (${teacherCode.trim().toUpperCase()}).`);
+      }
+      setFormOpen(false);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      notifyApiError(err, 'Không thể lưu thông tin giáo viên.');
+      setFormError(err instanceof Error ? err.message : 'Không thể lưu thông tin giáo viên.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleToggleLock(item: TeacherItem) {
+    const nextStatus: 'ACTIVE' | 'LOCKED' = item.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
+    setConfirmDialog({
+      eyebrow: nextStatus === 'LOCKED' ? 'KHÓA GIÁO VIÊN' : 'MỞ KHÓA GIÁO VIÊN',
+      title: nextStatus === 'LOCKED' ? 'Xác nhận khóa giáo viên' : 'Xác nhận mở khóa giáo viên',
+      message: `Bạn có chắc chắn muốn ${nextStatus === 'LOCKED' ? 'khóa' : 'mở khóa'} giáo viên ${item.fullName} (${item.teacherCode})?`,
+      confirmLabel: nextStatus === 'LOCKED' ? 'Khóa' : 'Mở khóa',
+      tone: nextStatus === 'LOCKED' ? 'danger' : 'primary',
+      onConfirm: async () => {
+        setBusyId(item.userId);
+        try {
+          await updateTeacherStatusApi(item.userId, nextStatus);
+          notifyApiSuccess(
+            `${nextStatus === 'LOCKED' ? 'Đã khóa' : 'Đã mở khóa'} giáo viên ${item.fullName}.`,
+          );
+          setConfirmDialog(null);
+          setReloadKey((k) => k + 1);
+        } catch (err) {
+          notifyApiError(err, 'Không thể cập nhật trạng thái giáo viên.');
+          setConfirmDialog(null);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
+  }
+
+  function handleDelete(item: TeacherItem) {
+    setConfirmDialog({
+      eyebrow: 'XÓA GIÁO VIÊN',
+      title: 'Xác nhận xóa giáo viên',
+      message: `Bạn có chắc chắn muốn xóa giáo viên ${item.fullName} (${item.teacherCode})? Tài khoản đăng nhập của giáo viên này cũng sẽ bị xóa.`,
+      confirmLabel: 'Xóa',
+      tone: 'danger',
+      onConfirm: async () => {
+        setBusyId(item.userId);
+        try {
+          await deleteTeacherApi(item.userId);
+          notifyApiSuccess(`Đã xóa giáo viên ${item.fullName}.`);
+          setConfirmDialog(null);
+          setReloadKey((k) => k + 1);
+        } catch (err) {
+          notifyApiError(err, 'Không thể xóa giáo viên.');
+          setConfirmDialog(null);
+        } finally {
+          setBusyId(null);
+        }
+      },
+    });
+  }
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const filtered = teachers.filter((item) => {
+    if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+    if (!normalizedQuery) return true;
+    return `${item.teacherCode} ${item.fullName} ${item.username} ${item.email ?? ''} ${item.department ?? ''}`
+      .toLowerCase()
+      .includes(normalizedQuery);
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  return (
+    <>
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2>Danh sách giáo viên</h2>
+          </div>
+          <div className="panel-head-actions">
+            <span className="quiet-pill">{filtered.length} bản ghi</span>
+            {canManage && (
+              <button className="primary-button" type="button" onClick={openCreate}>
+                + Thêm giáo viên
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="table-controls">
+          <label className="search-label">
+            Tìm kiếm
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Mã GV, họ tên, tài khoản, bộ môn…"
+            />
+          </label>
+          <label className="filter-label">
+            Trạng thái
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'LOCKED');
+                setPage(1);
+              }}
+            >
+              <option value="ALL">Tất cả</option>
+              <option value="ACTIVE">Hoạt động</option>
+              <option value="LOCKED">Đã khóa</option>
+            </select>
+          </label>
+        </div>
+
+        {error && (
+          <p className="form-error" role="alert" style={{ marginBottom: 12 }}>
+            {error}
+          </p>
+        )}
+
+        {loading ? (
+          <div className="panel-state">Đang tải danh sách giáo viên…</div>
+        ) : (
+          <>
+            <DataTable
+              headings={[
+                'Mã GV',
+                'Họ và tên',
+                'Tài khoản',
+                'Khoa / Bộ môn',
+                'Số lớp',
+                'Trạng thái',
+                'Ngày tạo',
+                'Thao tác',
+              ]}
+              rows={paged.map((item) => [
+                <strong key="code" className="mono">{item.teacherCode}</strong>,
+                item.fullName,
+                <span key="u" className="mono">{item.username}</span>,
+                item.department || '—',
+                `${item.classroomCount}`,
+                <Badge key="st" value={item.status} />,
+                formatDate(item.createdAt),
+                <RowActions
+                  key="act"
+                  isLocked={item.status === 'LOCKED'}
+                  disabled={busyId === item.userId}
+                  showLock={canManage}
+                  showEdit={canManage}
+                  showDelete={canManage}
+                  onDetail={() => setDetailTeacher(item)}
+                  onLock={() => handleToggleLock(item)}
+                  onEdit={() => openEdit(item)}
+                  onDelete={() => handleDelete(item)}
+                />,
+              ])}
+              rowKeys={paged.map((i) => String(i.userId))}
+              empty="Chưa có giáo viên nào. Nhấn '+ Thêm giáo viên' để tạo mới."
+            />
+            <Pager page={safePage} pages={totalPages} total={filtered.length} onPage={setPage} />
+          </>
+        )}
+      </section>
+
+      {detailTeacher && (
+        <div className="detail-backdrop" onClick={() => setDetailTeacher(null)}>
+          <aside className="detail-panel" onClick={(e) => e.stopPropagation()} aria-label={detailTeacher.fullName}>
+            <button
+              className="close-detail"
+              type="button"
+              onClick={() => setDetailTeacher(null)}
+              aria-label="Đóng chi tiết"
+            >
+              ×
+            </button>
+            <span className="eyebrow">CHI TIẾT GIÁO VIÊN</span>
+            <h2>{detailTeacher.fullName}</h2>
+            <dl className="detail-grid">
+              <dt>Mã giáo viên</dt>
+              <dd className="mono">{detailTeacher.teacherCode}</dd>
+              <dt>Tài khoản đăng nhập</dt>
+              <dd className="mono">{detailTeacher.username}</dd>
+              <dt>Email</dt>
+              <dd>{detailTeacher.email || '—'}</dd>
+              <dt>Số điện thoại</dt>
+              <dd>{detailTeacher.phone || '—'}</dd>
+              <dt>Khoa / Bộ môn</dt>
+              <dd>{detailTeacher.department || '—'}</dd>
+              <dt>Số lớp phụ trách</dt>
+              <dd>{detailTeacher.classroomCount}</dd>
+              <dt>Trạng thái</dt>
+              <dd>
+                <Badge value={detailTeacher.status} />
+              </dd>
+              <dt>Ngày tạo</dt>
+              <dd>{formatDate(detailTeacher.createdAt)}</dd>
+            </dl>
+            {canManage && (
+              <div className="detail-actions">
+                <button
+                  type="button"
+                  className="primary-button"
+                  onClick={() => openEdit(detailTeacher)}
+                >
+                  Sửa thông tin
+                </button>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {formOpen && (
+        <div className="detail-backdrop" onClick={() => !saving && setFormOpen(false)}>
+          <aside className="detail-panel" onClick={(e) => e.stopPropagation()}>
+            <button
+              className="close-detail"
+              type="button"
+              disabled={saving}
+              onClick={() => setFormOpen(false)}
+              aria-label="Đóng"
+            >
+              ×
+            </button>
+            <span className="eyebrow">{editing ? 'CẬP NHẬT GIÁO VIÊN' : 'THÊM GIÁO VIÊN'}</span>
+            <h2>{editing ? editing.fullName : 'Thêm giáo viên mới'}</h2>
+
+            <form className="student-form" onSubmit={(e) => void handleSubmit(e)}>
+              <label>
+                Mã giáo viên *
+                <input
+                  required
+                  maxLength={32}
+                  value={teacherCode}
+                  onChange={(e) => setTeacherCode(e.target.value)}
+                  placeholder="VD: GV001"
+                />
+              </label>
+              <label>
+                Họ và tên *
+                <input
+                  required
+                  maxLength={150}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="VD: Nguyễn Văn B"
+                />
+              </label>
+              {!editing && (
+                <label>
+                  Tên đăng nhập (mặc định dùng Mã GV)
+                  <input
+                    maxLength={50}
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Để trống để tự lấy theo Mã GV"
+                  />
+                </label>
+              )}
+              <label>
+                {editing ? 'Mật khẩu mới (để trống nếu không đổi)' : 'Mật khẩu (mặc định: 123456)'}
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={editing ? 'Nhập mật khẩu mới…' : 'Để trống mặc định 123456'}
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  type="email"
+                  maxLength={150}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="gv@actvn.edu.vn"
+                />
+              </label>
+              <label>
+                Số điện thoại
+                <input
+                  maxLength={32}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="0912345678"
+                />
+              </label>
+              <label>
+                Khoa / Bộ môn
+                <input
+                  maxLength={128}
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  placeholder="VD: Khoa Công nghệ thông tin"
+                />
+              </label>
+
+              {formError && (
+                <p className="form-error" role="alert">
+                  {formError}
+                </p>
+              )}
+
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="refresh"
+                  disabled={saving}
+                  onClick={() => setFormOpen(false)}
+                >
+                  Hủy
+                </button>
+                <button type="submit" className="primary-button" disabled={saving}>
+                  {saving ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Tạo giáo viên'}
+                </button>
+              </div>
+            </form>
+          </aside>
+        </div>
+      )}
+
+      {confirmDialog && (
+        <ConfirmModal
+          eyebrow={confirmDialog.eyebrow}
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          tone={confirmDialog.tone}
+          busy={busyId !== null}
+          onConfirm={() => void confirmDialog.onConfirm()}
+          onCancel={() => setConfirmDialog(null)}
+        />
+      )}
+    </>
+  );
+}

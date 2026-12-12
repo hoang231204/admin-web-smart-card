@@ -56,6 +56,8 @@ import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { RolesPage } from './pages/RolesPage';
+import { RoomsPage } from './pages/RoomsPage';
+import { TeachersPage } from './pages/TeachersPage';
 
 interface NavItem {
   id: AdminSection;
@@ -89,6 +91,22 @@ const NAV_ITEMS: NavItem[] = [
     group: 'manage',
     requiredPermission: 'card_view',
     icon: (p) => <CardIcon {...p} />,
+  },
+  {
+    id: 'teachers',
+    path: '/teachers',
+    label: 'Giáo viên',
+    group: 'manage',
+    requiredPermission: 'user_view',
+    icon: (p) => <UserSolidIcon {...p} />,
+  },
+  {
+    id: 'rooms',
+    path: '/rooms',
+    label: 'Phòng học',
+    group: 'manage',
+    requiredPermission: 'user_view',
+    icon: (p) => <DashboardIcon {...p} />,
   },
   {
     id: 'attendance',
@@ -1040,6 +1058,10 @@ export default function App() {
               studentsById={studentsById}
               currentUser={authUser}
             />
+          ) : data && section === 'teachers' ? (
+            <TeachersPage currentUser={authUser} />
+          ) : data && section === 'rooms' ? (
+            <RoomsPage currentUser={authUser} />
           ) : data && section === 'attendance' ? (
             <AttendancePage currentUser={authUser} />
           ) : data && section === 'orders' ? (

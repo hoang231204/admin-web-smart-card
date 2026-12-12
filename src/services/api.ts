@@ -16,7 +16,9 @@ import type {
   ClassStudentAttendance,
   OrderItemRecord,
   PaginatedResult,
+  RoomItem,
   Student,
+  TeacherItem,
   Transaction,
   Wallet,
 } from '../types/admin';
@@ -536,6 +538,9 @@ export async function listClassroomsApi(
 
 export async function createClassroomApi(payload: {
   name: string;
+  teacherId?: number | null;
+  roomId?: number | null;
+  room?: string | null;
   students: AttendanceStudentUploadInput[];
 }): Promise<ClassRoom> {
   return requestBackend<ClassRoom>('/api/v1/admin/attendance/classrooms', {
@@ -570,11 +575,139 @@ export async function importClassroomStudentsApi(
 
 export async function updateClassroomApi(
   classroomId: number,
-  payload: { name: string },
+  payload: {
+    name: string;
+    teacherId?: number | null;
+    roomId?: number | null;
+    room?: string | null;
+  },
 ): Promise<ClassRoom> {
   return requestBackend<ClassRoom>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {
     method: 'PUT',
     body: payload,
+  });
+}
+
+// ============================================================
+// Teachers & Rooms Management APIs
+// ============================================================
+
+export async function listTeachersApi(params?: {
+  search?: string;
+  status?: string;
+}, signal?: AbortSignal): Promise<TeacherItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestBackend<TeacherItem[]>(`/api/v1/admin/teachers${suffix}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function createTeacherApi(payload: {
+  teacherCode: string;
+  fullName: string;
+  username?: string;
+  password?: string;
+  email?: string | null;
+  phone?: string | null;
+  department?: string | null;
+}): Promise<TeacherItem> {
+  return requestBackend<TeacherItem>('/api/v1/admin/teachers', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateTeacherApi(
+  userIdOrId: number,
+  payload: {
+    teacherCode?: string;
+    fullName?: string;
+    email?: string | null;
+    phone?: string | null;
+    department?: string | null;
+    password?: string;
+  },
+): Promise<TeacherItem> {
+  return requestBackend<TeacherItem>(`/api/v1/admin/teachers/${userIdOrId}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export async function updateTeacherStatusApi(
+  userIdOrId: number,
+  status: 'ACTIVE' | 'LOCKED',
+): Promise<{ userId: number; status: 'ACTIVE' | 'LOCKED' }> {
+  return requestBackend(`/api/v1/admin/teachers/${userIdOrId}/status`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}
+
+export async function deleteTeacherApi(userIdOrId: number): Promise<{ deleted: boolean }> {
+  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/teachers/${userIdOrId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listRoomsApi(params?: {
+  search?: string;
+  status?: string;
+}, signal?: AbortSignal): Promise<RoomItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestBackend<RoomItem[]>(`/api/v1/admin/rooms${suffix}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function createRoomApi(payload: {
+  code: string;
+  name: string;
+  building?: string | null;
+  capacity?: number;
+}): Promise<RoomItem> {
+  return requestBackend<RoomItem>('/api/v1/admin/rooms', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateRoomApi(
+  roomId: number,
+  payload: {
+    code?: string;
+    name?: string;
+    building?: string | null;
+    capacity?: number;
+  },
+): Promise<RoomItem> {
+  return requestBackend<RoomItem>(`/api/v1/admin/rooms/${roomId}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export async function updateRoomStatusApi(
+  roomId: number,
+  status: 'ACTIVE' | 'LOCKED',
+): Promise<{ id: number; status: 'ACTIVE' | 'LOCKED' }> {
+  return requestBackend(`/api/v1/admin/rooms/${roomId}/status`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}
+
+export async function deleteRoomApi(roomId: number): Promise<{ deleted: boolean }> {
+  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/rooms/${roomId}`, {
+    method: 'DELETE',
   });
 }
 

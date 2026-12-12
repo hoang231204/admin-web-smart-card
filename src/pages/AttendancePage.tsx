@@ -7,6 +7,8 @@ import type {
   AuthUser,
   ClassRoom,
   ClassRoomSummary,
+  RoomItem,
+  TeacherItem,
 } from '../types/admin';
 import {
   BackendApiError,
@@ -18,6 +20,8 @@ import {
   getClassroomDetailApi,
   importClassroomStudentsApi,
   listClassroomsApi,
+  listRoomsApi,
+  listTeachersApi,
   notifyApiError,
   notifyApiSuccess,
   tapSessionAttendanceApi,
@@ -29,7 +33,9 @@ import {
 } from '../services/api';
 import { formatDate } from '../utils/format';
 import { Badge } from '../components/Badge';
+import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
 import { DataTable } from '../components/DataTable';
+import { Pager } from '../components/Pager';
 import { RowActions } from '../components/RowActions';
 
 function todayIso(): string {
@@ -120,17 +126,6 @@ async function parseStudentsFromExcelFile(file: File): Promise<AttendanceStudent
   return parsed;
 }
 
-function downloadExcelTemplate() {
-  const sampleData = [
-    { MaSV: 'CT070300', HoTen: 'Nguyễn Thị A', LopHanhChinh: 'CT7C', SoThe: '' },
-    { MaSV: 'CT070301', HoTen: 'Trần Văn B', LopHanhChinh: 'CT7C', SoThe: '' },
-  ];
-  const worksheet = XLSX.utils.json_to_sheet(sampleData);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'DanhSachSinhVien');
-  XLSX.writeFile(workbook, 'mau_danh_sach_sinh_vien.xlsx');
-}
-
 function exportSessionReport(session: AttendanceSessionDetail) {
   const rows = session.students.map((s, idx) => ({
     STT: idx + 1,
@@ -172,8 +167,13 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [listError, setListError] = useState('');
   const [classSearch, setClassSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [classStatusFilter, setClassStatusFilter] = useState<'ALL' | 'ACTIVE' | 'LOCKED'>('ALL');
+  const [classTeacherFilter, setClassTeacherFilter] = useState('ALL');
+  const [classSort, setClassSort] = useState<'newest' | 'oldest' | 'name' | 'students'>('newest');
+  const [classPage, setClassPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
 
   // Level 2: Selected Classroom (sessions + student roster)
   const [selectedClassId, setSelectedClassId] = useState<number | null>(null);
@@ -192,10 +192,16 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceCheckInStatus | 'COMPLETED'>('ALL');
   const [tapBusyCode, setTapBusyCode] = useState<string | null>(null);
 
+  // Reference data: Teachers & Rooms for dropdown selects
+  const [teachersList, setTeachersList] = useState<TeacherItem[]>([]);
+  const [roomsList, setRoomsList] = useState<RoomItem[]>([]);
+
   // Modal: Create / Edit Classroom
   const [classModalOpen, setClassModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassRoomSummary | null>(null);
   const [classNameInput, setClassNameInput] = useState('');
+  const [classTeacherIdInput, setClassTeacherIdInput] = useState('');
+  const [classRoomIdInput, setClassRoomIdInput] = useState('');
   const [importedStudents, setImportedStudents] = useState<AttendanceStudentUploadInput[]>([]);
   const [importFileName, setImportFileName] = useState('');
   const [savingClass, setSavingClass] = useState(false);
@@ -203,6 +209,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
 
   // Modal: Create / Edit Session (Ca học)
   const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [sessionTargetClass, setSessionTargetClass] = useState<ClassRoomSummary | null>(null);
   const [editingSession, setEditingSession] = useState<AttendanceSessionSummary | null>(null);
   const [sessionTitleInput, setSessionTitleInput] = useState('');
   const [roomInput, setRoomInput] = useState('');
@@ -219,6 +226,20 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     const timer = window.setTimeout(() => setDebouncedSearch(classSearch), 250);
     return () => window.clearTimeout(timer);
   }, [classSearch]);
+
+  // Fetch Teachers & Rooms for selects
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      listTeachersApi({ status: 'ACTIVE' }, controller.signal).catch(() => [] as TeacherItem[]),
+      listRoomsApi({ status: 'ACTIVE' }, controller.signal).catch(() => [] as RoomItem[]),
+    ]).then(([tList, rList]) => {
+      if (controller.signal.aborted) return;
+      setTeachersList(tList);
+      setRoomsList(rList);
+    });
+    return () => controller.abort();
+  }, [reloadKey]);
 
   // Fetch Level 1: Classrooms
   useEffect(() => {
@@ -306,6 +327,14 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   function openCreateClassModal() {
     setEditingClass(null);
     setClassNameInput('');
+    setClassTeacherIdInput(
+      !isAdmin && currentUser
+        ? String(currentUser.id)
+        : teachersList[0]
+          ? String(teachersList[0].userId)
+          : '',
+    );
+    setClassRoomIdInput(roomsList[0] ? String(roomsList[0].id) : '');
     setImportedStudents([]);
     setImportFileName('');
     setClassFormError('');
@@ -315,16 +344,19 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   function openEditClassModal(cls: ClassRoomSummary) {
     setEditingClass(cls);
     setClassNameInput(cls.name);
+    setClassTeacherIdInput(String(cls.teacherId));
+    setClassRoomIdInput(cls.roomId ? String(cls.roomId) : '');
     setImportedStudents([]);
     setImportFileName('');
     setClassFormError('');
     setClassModalOpen(true);
   }
 
-  function openCreateSessionModal(cls: ClassRoom) {
+  function openCreateSessionModal(cls: ClassRoomSummary) {
+    setSessionTargetClass(cls);
     setEditingSession(null);
-    setSessionTitleInput(`Ca ${cls.sessions.length + 1}`);
-    setRoomInput('');
+    setSessionTitleInput(`Ca ${cls.sessionCount + 1}`);
+    setRoomInput(cls.room || roomsList[0]?.code || '');
     setDateInput(todayIso());
     setStartTimeInput('07:00');
     setEndTimeInput('09:30');
@@ -334,6 +366,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   }
 
   function openEditSessionModal(sess: AttendanceSessionSummary) {
+    setSessionTargetClass(null);
     setEditingSession(sess);
     setSessionTitleInput(sess.title);
     setRoomInput(sess.room);
@@ -373,15 +406,24 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setSavingClass(true);
     setClassFormError('');
     try {
+      const parsedTeacherId = classTeacherIdInput ? Number(classTeacherIdInput) : undefined;
+      const parsedRoomId = classRoomIdInput ? Number(classRoomIdInput) : null;
+
       if (editingClass) {
-        const updated = await updateClassroomApi(editingClass.id, { name: trimmedName });
+        const updated = await updateClassroomApi(editingClass.id, {
+          name: trimmedName,
+          ...(isAdmin && parsedTeacherId ? { teacherId: parsedTeacherId } : {}),
+          roomId: parsedRoomId,
+        });
         if (selectedClassId === updated.id) setSelectedClass(updated);
         setClassModalOpen(false);
         setReloadKey((k) => k + 1);
-        notifyApiSuccess(`Đã cập nhật tên lớp thành "${updated.name}".`);
+        notifyApiSuccess(`Đã cập nhật lớp học "${updated.name}".`);
       } else {
         const created = await createClassroomApi({
           name: trimmedName,
+          ...(isAdmin && parsedTeacherId ? { teacherId: parsedTeacherId } : {}),
+          roomId: parsedRoomId,
           students: importedStudents,
         });
         setClassModalOpen(false);
@@ -408,54 +450,65 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     }
   }
 
-  async function handleToggleClassLock(cls: ClassRoomSummary) {
+  function handleToggleClassLock(cls: ClassRoomSummary) {
     if (actionBusy) return;
     const nextStatus = cls.status === 'LOCKED' ? 'ACTIVE' : 'LOCKED';
-    const label = nextStatus === 'LOCKED' ? 'khóa' : 'mở khóa';
-    if (!window.confirm(`Xác nhận ${label} lớp học "${cls.name}"?`)) return;
-
-    setActionBusy(true);
-    try {
-      const updated = await updateClassroomStatusApi(cls.id, nextStatus);
-      if (selectedClassId === updated.id) setSelectedClass(updated);
-      setReloadKey((k) => k + 1);
-      notifyApiSuccess(
-        nextStatus === 'LOCKED'
-          ? `Đã khóa lớp học "${cls.name}".`
-          : `Đã mở khóa lớp học "${cls.name}".`,
-      );
-    } catch (err) {
-      notifyApiError(err, `Không thể ${label} lớp học.`);
-    } finally {
-      setActionBusy(false);
-    }
+    const isLock = nextStatus === 'LOCKED';
+    setConfirmDialog({
+      eyebrow: isLock ? 'KHÓA LỚP HỌC' : 'MỞ KHÓA LỚP HỌC',
+      title: isLock ? 'Xác nhận khóa lớp học' : 'Xác nhận mở khóa lớp học',
+      message: `Bạn có chắc chắn muốn ${isLock ? 'khóa' : 'mở khóa'} lớp học "${cls.name}"?`,
+      confirmLabel: isLock ? 'Khóa lớp' : 'Mở khóa',
+      tone: isLock ? 'danger' : 'primary',
+      onConfirm: async () => {
+        setActionBusy(true);
+        try {
+          const updated = await updateClassroomStatusApi(cls.id, nextStatus);
+          if (selectedClassId === updated.id) setSelectedClass(updated);
+          setReloadKey((k) => k + 1);
+          setConfirmDialog(null);
+          notifyApiSuccess(
+            isLock ? `Đã khóa lớp học "${cls.name}".` : `Đã mở khóa lớp học "${cls.name}".`,
+          );
+        } catch (err) {
+          notifyApiError(err);
+          setConfirmDialog(null);
+        } finally {
+          setActionBusy(false);
+        }
+      },
+    });
   }
 
-  async function handleDeleteClassroom(cls: ClassRoomSummary) {
+  function handleDeleteClassroom(cls: ClassRoomSummary) {
     if (actionBusy) return;
-    if (
-      !window.confirm(
-        `Xác nhận xóa lớp "${cls.name}"?\nToàn bộ ca học (${cls.sessionCount} ca), danh sách sinh viên (${cls.studentCount} SV) và dữ liệu điểm danh sẽ bị xóa vĩnh viễn.`,
-      )
-    ) {
-      return;
-    }
-    setActionBusy(true);
-    try {
-      await deleteClassroomApi(cls.id);
-      if (selectedClassId === cls.id) {
-        setSelectedClassId(null);
-        setSelectedClass(null);
-        setSelectedSessionId(null);
-        setSelectedSession(null);
-      }
-      setReloadKey((k) => k + 1);
-      notifyApiSuccess(`Đã xóa lớp "${cls.name}" cùng toàn bộ ca học và danh sách sinh viên.`);
-    } catch (err) {
-      notifyApiError(err, 'Xóa lớp học thất bại.');
-    } finally {
-      setActionBusy(false);
-    }
+    setConfirmDialog({
+      eyebrow: 'XÓA LỚP HỌC',
+      title: 'Xác nhận xóa lớp học',
+      message: `Bạn có chắc chắn muốn xóa lớp "${cls.name}"? Toàn bộ ca học (${cls.sessionCount} ca), danh sách sinh viên (${cls.studentCount} SV) và dữ liệu điểm danh sẽ bị xóa vĩnh viễn.`,
+      confirmLabel: 'Xóa lớp',
+      tone: 'danger',
+      onConfirm: async () => {
+        setActionBusy(true);
+        try {
+          await deleteClassroomApi(cls.id);
+          if (selectedClassId === cls.id) {
+            setSelectedClassId(null);
+            setSelectedClass(null);
+            setSelectedSessionId(null);
+            setSelectedSession(null);
+          }
+          setReloadKey((k) => k + 1);
+          setConfirmDialog(null);
+          notifyApiSuccess(`Đã xóa lớp "${cls.name}" cùng toàn bộ ca học và danh sách sinh viên.`);
+        } catch (err) {
+          notifyApiError(err);
+          setConfirmDialog(null);
+        } finally {
+          setActionBusy(false);
+        }
+      },
+    });
   }
 
   async function handleAppendExcelToClass(e: ChangeEvent<HTMLInputElement>) {
@@ -511,23 +564,20 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         setSessionModalOpen(false);
         setReloadKey((k) => k + 1);
         notifyApiSuccess(`Đã cập nhật ca học "${updated.title}".`);
-      } else if (selectedClass) {
-        const created = await createAttendanceSessionApi(selectedClass.id, payload);
+      } else {
+        const targetClass = sessionTargetClass ?? selectedClass;
+        if (!targetClass) return;
+        const created = await createAttendanceSessionApi(targetClass.id, payload);
         setSessionModalOpen(false);
+        setSessionTargetClass(null);
+        setSelectedClassId(targetClass.id);
         setSelectedSessionId(created.id);
         setSelectedSession(created);
         setReloadKey((k) => k + 1);
         notifyApiSuccess(`Đã tạo ca học "${created.title}" tại ${created.room}.`);
       }
     } catch (err) {
-      notifyApiError(err, editingSession ? 'Cập nhật ca học thất bại.' : 'Tạo ca học thất bại.');
-      setSessionFormError(
-        err instanceof BackendApiError
-          ? `[${err.code}] ${err.message}`
-          : err instanceof Error
-            ? err.message
-            : 'Lưu ca học thất bại.',
-      );
+      notifyApiError(err);
     } finally {
       setSavingSession(false);
     }
@@ -648,6 +698,46 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             />
           </label>
 
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label>
+              Giáo viên phụ trách
+              <select
+                value={classTeacherIdInput}
+                disabled={!isAdmin || savingClass}
+                onChange={(e) => setClassTeacherIdInput(e.target.value)}
+              >
+                {isAdmin && teachersList.length === 0 && (
+                  <option value="">-- Chưa có giáo viên --</option>
+                )}
+                {!isAdmin && currentUser && !teachersList.some((t) => String(t.userId) === String(currentUser.id)) && (
+                  <option value={String(currentUser.id)}>{currentUser.username}</option>
+                )}
+                {teachersList.map((t) => (
+                  <option key={t.userId} value={String(t.userId)}>
+                    {t.teacherCode} · {t.fullName}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Phòng học
+              <select
+                value={classRoomIdInput}
+                disabled={savingClass}
+                onChange={(e) => setClassRoomIdInput(e.target.value)}
+              >
+                <option value="">-- Chọn phòng học --</option>
+                {roomsList.map((r) => (
+                  <option key={r.id} value={String(r.id)}>
+                    {r.code} · {r.name}
+                    {r.building ? ` (${r.building})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
           {!editingClass && (
             <div className="excel-upload-card">
               <div className="excel-upload-head">
@@ -725,12 +815,13 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           ×
         </button>
         <span className="eyebrow">
-          {selectedClass?.name ?? selectedSession?.classroomName ?? 'CA HỌC'}
+          {sessionTargetClass?.name ?? selectedClass?.name ?? selectedSession?.classroomName ?? 'CA HỌC'}
         </span>
         <h2>{editingSession ? `Sửa ca học: ${editingSession.title}` : 'Tạo ca học mới'}</h2>
-        {!editingSession && selectedClass && (
+        {!editingSession && (sessionTargetClass ?? selectedClass) && (
           <p className="form-note">
-            Hệ thống sẽ tự động nạp toàn bộ <strong>{selectedClass.studentCount} sinh viên</strong> của lớp vào ca học này.
+            Hệ thống sẽ tự động nạp toàn bộ{' '}
+            <strong>{(sessionTargetClass ?? selectedClass)!.studentCount} sinh viên</strong> của lớp vào ca học này.
           </p>
         )}
 
@@ -747,12 +838,31 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <label>
               Phòng học *
-              <input
-                required
-                value={roomInput}
-                onChange={(e) => setRoomInput(e.target.value)}
-                placeholder="vd: P.302 - Nhà A2"
-              />
+              {roomsList.length > 0 ? (
+                <select
+                  required
+                  value={roomInput}
+                  onChange={(e) => setRoomInput(e.target.value)}
+                >
+                  <option value="">-- Chọn phòng học --</option>
+                  {roomInput && !roomsList.some((r) => r.code === roomInput) && (
+                    <option value={roomInput}>{roomInput}</option>
+                  )}
+                  {roomsList.map((r) => (
+                    <option key={r.id} value={r.code}>
+                      {r.code} · {r.name}
+                      {r.building ? ` (${r.building})` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  required
+                  value={roomInput}
+                  onChange={(e) => setRoomInput(e.target.value)}
+                  placeholder="vd: P.302 - Nhà A2"
+                />
+              )}
             </label>
             <label>
               Ngày học *
@@ -1368,32 +1478,81 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
 
         {classModal}
         {sessionModal}
+        {confirmDialog && (
+          <ConfirmModal
+            eyebrow={confirmDialog.eyebrow}
+            title={confirmDialog.title}
+            message={confirmDialog.message}
+            confirmLabel={confirmDialog.confirmLabel}
+            tone={confirmDialog.tone}
+            busy={actionBusy}
+            onConfirm={() => void confirmDialog.onConfirm()}
+            onCancel={() => setConfirmDialog(null)}
+          />
+        )}
       </>
     );
   }
 
   // ==================== LEVEL 1: DANH SÁCH LỚP HỌC ====================
-  const classRows = classrooms.map((cls) => [
+  const teacherOptions = Array.from(new Set(classrooms.map((c) => c.teacherUsername))).sort((a, b) =>
+    a.localeCompare(b, 'vi'),
+  );
+
+  const filteredClassrooms = classrooms
+    .filter((cls) => {
+      if (classStatusFilter !== 'ALL' && cls.status !== classStatusFilter) return false;
+      if (isAdmin && classTeacherFilter !== 'ALL' && cls.teacherUsername !== classTeacherFilter) {
+        return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (classSort === 'oldest') return a.createdAt.localeCompare(b.createdAt);
+      if (classSort === 'name') return a.name.localeCompare(b.name, 'vi');
+      if (classSort === 'students') return b.studentCount - a.studentCount;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+
+  const classPerPage = 10;
+  const classTotalPages = Math.max(1, Math.ceil(filteredClassrooms.length / classPerPage));
+  const safeClassPage = Math.min(classPage, classTotalPages);
+  const pagedClassrooms = filteredClassrooms.slice(
+    (safeClassPage - 1) * classPerPage,
+    safeClassPage * classPerPage,
+  );
+
+  const classRows = pagedClassrooms.map((cls) => [
     <strong key="name">{cls.name}</strong>,
-    <span key="gv" className="mono">
-      {cls.teacherUsername}
+    <span key="gv">{cls.teacherUsername}</span>,
+    <span key="room" className="mono">
+      {cls.room || '—'}
     </span>,
     <Badge key="st" value={cls.status} />,
     <span key="sv">{cls.studentCount} SV</span>,
     <span key="sess">{cls.sessionCount} ca</span>,
     formatDate(cls.createdAt),
-    <RowActions
-      key="actions"
-      disabled={actionBusy}
-      isLocked={cls.status === 'LOCKED'}
-      onDetail={() => {
-        setSelectedClassId(cls.id);
-        setClassTab('sessions');
-      }}
-      onLock={() => void handleToggleClassLock(cls)}
-      onEdit={() => openEditClassModal(cls)}
-      onDelete={() => void handleDeleteClassroom(cls)}
-    />,
+    <div key="actions" className="row-actions">
+      <button
+        type="button"
+        className="act-btn act-create"
+        disabled={actionBusy || cls.status === 'LOCKED'}
+        onClick={() => openCreateSessionModal(cls)}
+      >
+        Tạo ca
+      </button>
+      <RowActions
+        disabled={actionBusy}
+        isLocked={cls.status === 'LOCKED'}
+        onDetail={() => {
+          setSelectedClassId(cls.id);
+          setClassTab('sessions');
+        }}
+        onLock={() => handleToggleClassLock(cls)}
+        onEdit={() => openEditClassModal(cls)}
+        onDelete={() => handleDeleteClassroom(cls)}
+      />
+    </div>,
   ]);
 
   return (
@@ -1408,10 +1567,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             </h2>
           </div>
           <div className="panel-head-actions">
-            <span className="quiet-pill">{classrooms.length} lớp học</span>
-            <button type="button" className="refresh" onClick={downloadExcelTemplate}>
-              Tải Excel mẫu
-            </button>
+            <span className="quiet-pill">{filteredClassrooms.length} lớp học</span>
             <button type="button" className="primary-button" onClick={openCreateClassModal}>
               + Tạo lớp học
             </button>
@@ -1426,12 +1582,63 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
 
         <div className="table-controls">
           <label className="search-label">
-            Tìm kiếm lớp học
+            Tìm kiếm
             <input
               value={classSearch}
-              onChange={(e) => setClassSearch(e.target.value)}
-              placeholder="Nhập tên lớp học…"
+              onChange={(e) => {
+                setClassSearch(e.target.value);
+                setClassPage(1);
+              }}
+              placeholder="Tên lớp học, giáo viên…"
             />
+          </label>
+          <label className="filter-label">
+            Trạng thái
+            <select
+              value={classStatusFilter}
+              onChange={(e) => {
+                setClassStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'LOCKED');
+                setClassPage(1);
+              }}
+            >
+              <option value="ALL">Tất cả</option>
+              <option value="ACTIVE">Hoạt động</option>
+              <option value="LOCKED">Đã khóa</option>
+            </select>
+          </label>
+          {isAdmin && teacherOptions.length > 0 && (
+            <label className="filter-label">
+              Giáo viên
+              <select
+                value={classTeacherFilter}
+                onChange={(e) => {
+                  setClassTeacherFilter(e.target.value);
+                  setClassPage(1);
+                }}
+              >
+                <option value="ALL">Tất cả</option>
+                {teacherOptions.map((teacher) => (
+                  <option key={teacher} value={teacher}>
+                    {teacher}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="filter-label">
+            Sắp xếp
+            <select
+              value={classSort}
+              onChange={(e) => {
+                setClassSort(e.target.value as 'newest' | 'oldest' | 'name' | 'students');
+                setClassPage(1);
+              }}
+            >
+              <option value="newest">Mới nhất</option>
+              <option value="oldest">Cũ nhất</option>
+              <option value="name">Tên A → Z</option>
+              <option value="students">Sĩ số nhiều nhất</option>
+            </select>
           </label>
         </div>
 
@@ -1440,23 +1647,45 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             Đang tải danh sách lớp học…
           </div>
         ) : (
-          <DataTable
-            headings={[
-              'Tên lớp học',
-              'Giáo viên',
-              'Trạng thái',
-              'Sĩ số',
-              'Số ca học',
-              'Ngày tạo',
-              'Thao tác',
-            ]}
-            rows={classRows}
-            empty="Chưa có lớp học nào. Bấm '+ Tạo lớp học' và import danh sách sinh viên từ file Excel."
-          />
+          <>
+            <DataTable
+              headings={[
+                'Tên lớp học',
+                'Giáo viên',
+                'Phòng học',
+                'Trạng thái',
+                'Sĩ số',
+                'Số ca học',
+                'Ngày tạo',
+                'Thao tác',
+              ]}
+              rows={classRows}
+              empty="Không có lớp học nào phù hợp."
+            />
+            <Pager
+              page={safeClassPage}
+              pages={classTotalPages}
+              total={filteredClassrooms.length}
+              onPage={setClassPage}
+            />
+          </>
         )}
       </section>
 
       {classModal}
+      {sessionModal}
+      {confirmDialog && (
+        <ConfirmModal
+          eyebrow={confirmDialog.eyebrow}
+          title={confirmDialog.title}
+          message={confirmDialog.message}
+          confirmLabel={confirmDialog.confirmLabel}
+          tone={confirmDialog.tone}
+          busy={actionBusy}
+          onConfirm={() => void confirmDialog.onConfirm()}
+          onCancel={() => setConfirmDialog(null)}
+        />
+      )}
     </>
   );
 }
