@@ -24,7 +24,6 @@ import {
   listTeachersApi,
   notifyApiError,
   notifyApiSuccess,
-  tapSessionAttendanceApi,
   updateAttendanceSessionApi,
   updateAttendanceSessionStatusApi,
   updateClassroomApi,
@@ -190,7 +189,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [sessionError, setSessionError] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceCheckInStatus | 'COMPLETED'>('ALL');
-  const [tapBusyCode, setTapBusyCode] = useState<string | null>(null);
 
   // Reference data: Teachers & Rooms for dropdown selects
   const [teachersList, setTeachersList] = useState<TeacherItem[]>([]);
@@ -627,39 +625,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     }
   }
 
-  async function handleTapSession(studentCode: string, phase: 'CHECK_IN' | 'CHECK_OUT') {
-    if (!selectedSession || tapBusyCode) return;
-    setTapBusyCode(`${studentCode}:${phase}`);
-    try {
-      const res = await tapSessionAttendanceApi(selectedSession.id, {
-        phase,
-        studentCode,
-      });
-      setSelectedSession((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          stats: res.stats,
-          students: prev.students.map((s) =>
-            s.studentCode === res.record.studentCode ? res.record : s,
-          ),
-        };
-      });
-      setReloadKey((k) => k + 1);
-      const chipNote = res.cardVerifiedByChip ? ' · Đã xác minh ECDSA trên chip' : '';
-      const completedNote = res.record.completed ? ' · Hoàn thành buổi học!' : '';
-      notifyApiSuccess(
-        phase === 'CHECK_IN'
-          ? `Điểm danh ĐẦU GIỜ ${studentCode} (${res.record.checkInTime})${chipNote}`
-          : `Điểm danh CUỐI GIỜ ${studentCode} (${res.record.checkOutTime})${chipNote}${completedNote}`,
-      );
-    } catch (err) {
-      notifyApiError(err, 'Điểm danh thất bại.');
-    } finally {
-      setTapBusyCode(null);
-    }
-  }
-
   // ==================== SHARED MODALS ====================
   const classModal = classModalOpen && (
     <div className="detail-backdrop" onClick={() => !savingClass && setClassModalOpen(false)}>
@@ -969,10 +934,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
       return true;
     });
 
-    const studentRows = filteredStudents.map((s) => {
-      const busyIn = tapBusyCode === `${s.studentCode}:CHECK_IN`;
-      const busyOut = tapBusyCode === `${s.studentCode}:CHECK_OUT`;
-      return [
+    const studentRows = filteredStudents.map((s) => [
         <span key="code" className="mono">
           {s.studentCode}
         </span>,
@@ -1036,36 +998,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           value={s.completed ? 'ACTIVE' : 'SUSPENDED'}
           label={s.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
         />,
-        <div key="act" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="act-btn act-detail"
-            disabled={isSessionLocked || Boolean(tapBusyCode)}
-            onClick={() => void handleTapSession(s.studentCode, 'CHECK_IN')}
-            title={
-              isSessionLocked
-                ? 'Ca học hoặc lớp học đang bị khóa'
-                : 'Quẹt thẻ điểm danh đầu giờ (ECDSA 0x52)'
-            }
-          >
-            {busyIn ? 'Đang quẹt…' : 'Quẹt vào'}
-          </button>
-          <button
-            type="button"
-            className="act-btn"
-            disabled={isSessionLocked || Boolean(tapBusyCode) || s.checkInStatus === 'ABSENT'}
-            onClick={() => void handleTapSession(s.studentCode, 'CHECK_OUT')}
-            title={
-              isSessionLocked
-                ? 'Ca học hoặc lớp học đang bị khóa'
-                : 'Quẹt thẻ điểm danh cuối giờ (ECDSA 0x52)'
-            }
-          >
-            {busyOut ? 'Đang quẹt…' : 'Quẹt ra'}
-          </button>
-        </div>,
-      ];
-    });
+      ]);
 
     return (
       <>
@@ -1240,7 +1173,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               'Điểm danh đầu giờ',
               'Điểm danh cuối giờ',
               'Hoàn thành',
-              'Đầu đọc thẻ',
             ]}
             rows={studentRows}
             empty="Ca học chưa có sinh viên nào."
@@ -1319,156 +1251,183 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
 
     return (
       <>
-        <div
-          style={{
-            marginBottom: 16,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-          }}
-        >
-          <button
-            type="button"
-            className="refresh"
-            onClick={() => {
-              setSelectedClassId(null);
-              setClassTab('sessions');
-            }}
-          >
-            ← Quay lại danh sách lớp
-          </button>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <input
-              ref={appendExcelRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              style={{ display: 'none' }}
-              onChange={(e) => void handleAppendExcelToClass(e)}
-            />
-            <button
-              type="button"
-              className="refresh"
-              disabled={actionBusy}
-              onClick={() => openEditClassModal(selectedClass)}
-            >
-              Sửa lớp
-            </button>
-            <button
-              type="button"
-              className="refresh"
-              disabled={actionBusy}
-              onClick={() => void handleToggleClassLock(selectedClass)}
-            >
-              {isClassLocked ? 'Mở khóa lớp' : 'Khóa lớp'}
-            </button>
-            <button
-              type="button"
-              className="act-btn act-delete"
-              disabled={actionBusy}
-              onClick={() => void handleDeleteClassroom(selectedClass)}
-            >
-              Xóa lớp
-            </button>
-            <button
-              type="button"
-              className="refresh"
-              disabled={isClassLocked || importingBusy}
-              onClick={() => appendExcelRef.current?.click()}
-            >
-              {importingBusy ? 'Đang import…' : '+ Import Excel thêm SV'}
-            </button>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={isClassLocked}
-              onClick={() => openCreateSessionModal(selectedClass)}
-            >
-              + Tạo ca học
-            </button>
-          </div>
-        </div>
+        {classTab === 'sessions' ? (
+          <>
+            <section className="panel" style={{ padding: '18px 22px', marginBottom: 20 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 14,
+                }}
+              >
+                <div>
+                  <span className="eyebrow">CA HỌC · ĐIỂM DANH</span>
+                  <h2 style={{ margin: '6px 0 8px', display: 'flex', alignItems: 'center', gap: 10 }}>
+                    {selectedClass.name}
+                    <Badge value={selectedClass.status} />
+                  </h2>
+                  <p className="muted" style={{ margin: 0 }}>
+                    Giảng viên: <strong>{selectedClass.teacherUsername}</strong> · Phòng học:{' '}
+                    <strong className="mono">{selectedClass.room || '—'}</strong> · Sĩ số:{' '}
+                    <strong>{selectedClass.studentCount} sinh viên</strong>
+                  </p>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={isClassLocked}
+                    onClick={() => openCreateSessionModal(selectedClass)}
+                  >
+                    + Tạo ca học
+                  </button>
+                </div>
+              </div>
+              {isClassLocked && (
+                <p className="form-error" role="status" style={{ marginTop: 12, marginBottom: 0 }}>
+                  Lớp học đang bị khóa — không thể tạo thêm ca học hoặc quẹt thẻ điểm danh.
+                </p>
+              )}
+            </section>
 
-        <section className="panel" style={{ padding: '16px 20px', marginBottom: 20 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-            <div>
+            <section className="panel table-panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Danh sách ca học (buổi điểm danh)</h2>
+                </div>
+                <div className="panel-head-actions">
+                  <span className="quiet-pill">{selectedClass.sessions.length} ca học</span>
+                </div>
+              </div>
+              <DataTable
+                headings={[
+                  'Tên ca học',
+                  'Phòng học',
+                  'Ngày học',
+                  'Giờ vào – Giờ ra',
+                  'Trạng thái',
+                  'Thống kê (Đúng / Muộn / Vắng)',
+                  'Hoàn thành',
+                  'Thao tác',
+                ]}
+                rows={sessionRows}
+                empty="Lớp này chưa có ca học nào. Hãy bấm '+ Tạo ca học' để tạo buổi điểm danh mới."
+              />
+            </section>
+          </>
+        ) : (
+          <>
+            <div
+              style={{
+                marginBottom: 16,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              <input
+                ref={appendExcelRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleAppendExcelToClass(e)}
+              />
+              <button
+                type="button"
+                className="refresh"
+                disabled={actionBusy}
+                onClick={() => openEditClassModal(selectedClass)}
+              >
+                Sửa lớp
+              </button>
+              <button
+                type="button"
+                className="refresh"
+                disabled={actionBusy}
+                onClick={() => void handleToggleClassLock(selectedClass)}
+              >
+                {isClassLocked ? 'Mở khóa lớp' : 'Khóa lớp'}
+              </button>
+              <button
+                type="button"
+                className="danger-button"
+                disabled={actionBusy}
+                onClick={() => void handleDeleteClassroom(selectedClass)}
+              >
+                Xóa lớp
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={isClassLocked || importingBusy}
+                onClick={() => appendExcelRef.current?.click()}
+              >
+                {importingBusy ? 'Đang import…' : '+ Import Excel thêm SV'}
+              </button>
+            </div>
+
+            <section className="panel" style={{ padding: '20px 22px', marginBottom: 20 }}>
               <span className="eyebrow">CHI TIẾT LỚP HỌC</span>
-              <h2 style={{ margin: '4px 0 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
+              <h2 style={{ margin: '6px 0 16px', display: 'flex', alignItems: 'center', gap: 10 }}>
                 {selectedClass.name}
                 <Badge value={selectedClass.status} />
               </h2>
-              <p className="muted" style={{ margin: 0 }}>
-                Giảng viên: <strong className="mono">{selectedClass.teacherUsername}</strong> · Sĩ số:{' '}
-                <strong>{selectedClass.studentCount} sinh viên</strong> · Số ca học:{' '}
-                <strong>{selectedClass.sessionCount} ca</strong>
-              </p>
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignSelf: 'center' }}>
-              <button
-                type="button"
-                className={classTab === 'sessions' ? 'primary-button' : 'refresh'}
-                onClick={() => setClassTab('sessions')}
+              <dl
+                className="detail-grid"
+                style={{
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: '12px 24px',
+                }}
               >
-                Ca học ({selectedClass.sessions.length})
-              </button>
-              <button
-                type="button"
-                className={classTab === 'students' ? 'primary-button' : 'refresh'}
-                onClick={() => setClassTab('students')}
-              >
-                Danh sách SV ({selectedClass.students.length})
-              </button>
-            </div>
-          </div>
-          {isClassLocked && (
-            <p className="form-error" role="status" style={{ marginTop: 12, marginBottom: 0 }}>
-              Lớp học đang bị khóa — không thể tạo thêm ca học, import sinh viên hoặc quẹt thẻ điểm danh.
-            </p>
-          )}
-        </section>
+                <div>
+                  <dt style={{ marginBottom: 4 }}>Tên giảng viên</dt>
+                  <dd>{selectedClass.teacherUsername}</dd>
+                </div>
+                <div>
+                  <dt style={{ marginBottom: 4 }}>Phòng học</dt>
+                  <dd className="mono">{selectedClass.room || '—'}</dd>
+                </div>
+                <div>
+                  <dt style={{ marginBottom: 4 }}>Tổng sinh viên</dt>
+                  <dd>{selectedClass.studentCount} sinh viên</dd>
+                </div>
+                <div>
+                  <dt style={{ marginBottom: 4 }}>Số ca học</dt>
+                  <dd>{selectedClass.sessionCount} ca</dd>
+                </div>
+                <div>
+                  <dt style={{ marginBottom: 4 }}>Ngày tạo</dt>
+                  <dd>{formatDate(selectedClass.createdAt)}</dd>
+                </div>
+              </dl>
+              {isClassLocked && (
+                <p className="form-error" role="status" style={{ marginTop: 14, marginBottom: 0 }}>
+                  Lớp học đang bị khóa — không thể import thêm sinh viên hoặc tạo ca học mới.
+                </p>
+              )}
+            </section>
 
-        {classTab === 'sessions' ? (
-          <section className="panel table-panel">
-            <div className="panel-head">
-              <div>
-                <h2>Danh sách ca học (buổi điểm danh)</h2>
+            <section className="panel table-panel">
+              <div className="panel-head">
+                <div>
+                  <h2>Danh sách sinh viên trong lớp</h2>
+                </div>
+                <div className="panel-head-actions">
+                  <span className="quiet-pill">{selectedClass.students.length} sinh viên</span>
+                </div>
               </div>
-              <div className="panel-head-actions">
-                <span className="quiet-pill">{selectedClass.sessions.length} ca học</span>
-              </div>
-            </div>
-            <DataTable
-              headings={[
-                'Tên ca học',
-                'Phòng học',
-                'Ngày học',
-                'Giờ vào – Giờ ra',
-                'Trạng thái',
-                'Thống kê (Đúng / Muộn / Vắng)',
-                'Hoàn thành',
-                'Thao tác',
-              ]}
-              rows={sessionRows}
-              empty="Lớp này chưa có ca học nào. Hãy bấm '+ Tạo ca học' để tạo buổi điểm danh mới."
-            />
-          </section>
-        ) : (
-          <section className="panel table-panel">
-            <div className="panel-head">
-              <div>
-                <h2>Danh sách sinh viên trong lớp</h2>
-              </div>
-              <div className="panel-head-actions">
-                <span className="quiet-pill">{selectedClass.students.length} sinh viên</span>
-              </div>
-            </div>
-            <DataTable
-              headings={['STT', 'Mã SV', 'Họ và tên', 'Lớp hành chính', 'Số thẻ']}
-              rows={rosterRows}
-              empty="Chưa có sinh viên nào trong lớp. Hãy bấm '+ Import Excel thêm SV' để nạp danh sách."
-            />
-          </section>
+              <DataTable
+                headings={['STT', 'Mã SV', 'Họ và tên', 'Lớp hành chính', 'Số thẻ']}
+                rows={rosterRows}
+                empty="Chưa có sinh viên nào trong lớp. Hãy bấm '+ Import Excel thêm SV' để nạp danh sách."
+              />
+            </section>
+          </>
         )}
 
         {classModal}
@@ -1531,17 +1490,20 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
       <button
         type="button"
         className="act-btn act-create"
-        disabled={actionBusy || cls.status === 'LOCKED'}
-        onClick={() => openCreateSessionModal(cls)}
+        disabled={actionBusy}
+        onClick={() => {
+          setSelectedClassId(cls.id);
+          setClassTab('sessions');
+        }}
       >
-        Tạo ca
+        Ca học
       </button>
       <RowActions
         disabled={actionBusy}
         isLocked={cls.status === 'LOCKED'}
         onDetail={() => {
           setSelectedClassId(cls.id);
-          setClassTab('sessions');
+          setClassTab('students');
         }}
         onLock={() => handleToggleClassLock(cls)}
         onEdit={() => openEditClassModal(cls)}

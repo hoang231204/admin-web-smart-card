@@ -111,7 +111,7 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: 'attendance',
     path: '/attendance',
-    label: 'Điểm danh',
+    label: 'Danh sách lớp',
     group: 'attendance',
     icon: (p) => <AttendanceIcon {...p} />,
   },
@@ -206,6 +206,7 @@ export default function App() {
   const [bulkAction, setBulkAction] = useState<BulkAction>('');
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [attendanceResetKey, setAttendanceResetKey] = useState(0);
 
   const isLoggedIn = Boolean(authUser);
 
@@ -280,6 +281,9 @@ export default function App() {
   }, []);
 
   const changeSection = (next: AdminSection) => {
+    if (next === 'attendance') {
+      setAttendanceResetKey((k) => k + 1);
+    }
     const nextPath = getPathFromSection(next);
     if (window.location.pathname !== nextPath) {
       window.history.pushState(null, '', nextPath);
@@ -1063,7 +1067,7 @@ export default function App() {
           ) : data && section === 'rooms' ? (
             <RoomsPage currentUser={authUser} />
           ) : data && section === 'attendance' ? (
-            <AttendancePage currentUser={authUser} />
+            <AttendancePage key={attendanceResetKey} currentUser={authUser} />
           ) : data && section === 'orders' ? (
             <OrdersPage
               students={data.students}
