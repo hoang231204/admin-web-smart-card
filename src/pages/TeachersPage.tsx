@@ -39,8 +39,6 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
 
   const [teacherCode, setTeacherCode] = useState('');
   const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [department, setDepartment] = useState('');
@@ -80,8 +78,6 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
     setEditing(null);
     setTeacherCode('');
     setFullName('');
-    setUsername('');
-    setPassword('');
     setEmail('');
     setPhone('');
     setDepartment('');
@@ -94,8 +90,6 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
     setEditing(item);
     setTeacherCode(item.teacherCode);
     setFullName(item.fullName);
-    setUsername(item.username);
-    setPassword('');
     setEmail(item.email ?? '');
     setPhone(item.phone ?? '');
     setDepartment(item.department ?? '');
@@ -115,14 +109,6 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
       setFormError('Vui lòng nhập họ tên giảng viên.');
       return;
     }
-    if (!editing && password && password.length < 6) {
-      setFormError('Mật khẩu phải có ít nhất 6 ký tự (hoặc để trống để dùng 123456).');
-      return;
-    }
-    if (editing && password && password.length < 6) {
-      setFormError('Mật khẩu mới phải có ít nhất 6 ký tự.');
-      return;
-    }
 
     setSaving(true);
     setFormError('');
@@ -134,15 +120,12 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
           email: email.trim() || null,
           phone: phone.trim() || null,
           department: department.trim() || null,
-          ...(password.trim() ? { password: password.trim() } : {}),
         });
         notifyApiSuccess(`Đã cập nhật giảng viên ${fullName.trim()}.`);
       } else {
         await createTeacherApi({
           teacherCode: teacherCode.trim().toUpperCase(),
           fullName: fullName.trim(),
-          username: username.trim() || teacherCode.trim().toUpperCase(),
-          password: password.trim() || '123456',
           email: email.trim() || null,
           phone: phone.trim() || null,
           department: department.trim() || null,
@@ -402,30 +385,11 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
                   placeholder="VD: Nguyễn Văn B"
                 />
               </label>
-              {!editing && (
-                <label>
-                  Tên đăng nhập (mặc định dùng Mã GV)
-                  <input
-                    maxLength={50}
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Để trống để tự lấy theo Mã GV"
-                  />
-                </label>
-              )}
-              <label>
-                {editing ? 'Mật khẩu mới (để trống nếu không đổi)' : 'Mật khẩu (mặc định: 123456)'}
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={editing ? 'Nhập mật khẩu mới…' : 'Để trống mặc định 123456'}
-                />
-              </label>
               <label>
                 Email
                 <input
                   type="email"
+                  autoComplete="off"
                   maxLength={150}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}

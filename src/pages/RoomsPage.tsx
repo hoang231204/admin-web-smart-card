@@ -37,10 +37,8 @@ export function RoomsPage({ currentUser }: { currentUser: AuthUser | null }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<RoomItem | null>(null);
 
-  const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [building, setBuilding] = useState('');
-  const [capacity, setCapacity] = useState('60');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -75,10 +73,8 @@ export function RoomsPage({ currentUser }: { currentUser: AuthUser | null }) {
 
   function openCreate() {
     setEditing(null);
-    setCode('');
     setName('');
     setBuilding('');
-    setCapacity('60');
     setFormError('');
     setFormOpen(true);
   }
@@ -86,51 +82,51 @@ export function RoomsPage({ currentUser }: { currentUser: AuthUser | null }) {
   function openEdit(item: RoomItem) {
     setDetailRoom(null);
     setEditing(item);
-    setCode(item.code);
     setName(item.name);
     setBuilding(item.building ?? '');
-    setCapacity(String(item.capacity ?? 60));
     setFormError('');
     setFormOpen(true);
   }
+
+  const autoRoomCode =
+    name.trim() && building.trim()
+      ? `${name.trim()}-${building.trim()}`.toUpperCase()
+      : name.trim().toUpperCase();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
 
-    if (!code.trim()) {
-      setFormError('Vui lòng nhập mã phòng học.');
-      return;
-    }
     if (!name.trim()) {
       setFormError('Vui lòng nhập tên phòng học.');
       return;
     }
-    const parsedCapacity = Number(capacity);
-    if (!Number.isInteger(parsedCapacity) || parsedCapacity < 1 || parsedCapacity > 1000) {
-      setFormError('Sức chứa phải là số nguyên từ 1 đến 1000.');
+    if (!building.trim()) {
+      setFormError('Vui lòng nhập tòa nhà.');
       return;
     }
+
+    const generatedCode = `${name.trim()}-${building.trim()}`.toUpperCase();
 
     setSaving(true);
     setFormError('');
     try {
       if (editing) {
         await updateRoomApi(editing.id, {
-          code: code.trim().toUpperCase(),
+          code: generatedCode,
           name: name.trim(),
-          building: building.trim() || null,
-          capacity: parsedCapacity,
+          building: building.trim(),
+          capacity: editing.capacity ?? 60,
         });
-        notifyApiSuccess(`Đã cập nhật phòng học ${code.trim().toUpperCase()}.`);
+        notifyApiSuccess(`Đã cập nhật phòng học ${generatedCode}.`);
       } else {
         await createRoomApi({
-          code: code.trim().toUpperCase(),
+          code: generatedCode,
           name: name.trim(),
-          building: building.trim() || null,
-          capacity: parsedCapacity,
+          building: building.trim(),
+          capacity: 60,
         });
-        notifyApiSuccess(`Đã thêm phòng học ${code.trim().toUpperCase()}.`);
+        notifyApiSuccess(`Đã thêm phòng học ${generatedCode}.`);
       }
       setFormOpen(false);
       setReloadKey((k) => k + 1);
@@ -364,45 +360,30 @@ export function RoomsPage({ currentUser }: { currentUser: AuthUser | null }) {
 
             <form className="student-form" onSubmit={(e) => void handleSubmit(e)}>
               <label>
-                Mã phòng *
-                <input
-                  required
-                  maxLength={64}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder="VD: TA2-301"
-                />
-              </label>
-              <label>
                 Tên phòng *
                 <input
                   required
                   maxLength={150}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="VD: Phòng học lý thuyết 301"
+                  placeholder="VD: 301"
                 />
               </label>
               <label>
-                Tòa nhà / Khu
+                Tòa nhà *
                 <input
+                  required
                   maxLength={128}
                   value={building}
                   onChange={(e) => setBuilding(e.target.value)}
-                  placeholder="VD: Nhà TA2"
+                  placeholder="VD: TA2"
                 />
               </label>
-              <label>
-                Sức chứa (chỗ ngồi) *
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={1000}
-                  value={capacity}
-                  onChange={(e) => setCapacity(e.target.value)}
-                />
-              </label>
+              {autoRoomCode && (
+                <p className="form-note" style={{ marginTop: -4 }}>
+                  Mã phòng tự động: <strong className="mono">{autoRoomCode}</strong>
+                </p>
+              )}
 
               {formError && (
                 <p className="form-error" role="alert">

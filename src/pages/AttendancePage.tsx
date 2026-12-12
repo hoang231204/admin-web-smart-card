@@ -680,12 +680,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           ×
         </button>
         <span className="eyebrow">QUẢN LÝ LỚP HỌC · GIẢNG VIÊN</span>
-        <h2>{editingClass ? `Sửa lớp học` : 'Tạo lớp học mới'}</h2>
-        {!editingClass && (
-          <p className="form-note">
-            {/* Nhập tên lớp và nạp danh sách sinh viên từ file Excel. Sau khi tạo lớp, bạn vào lớp để tạo các ca học (phòng học, giờ vào, giờ ra). */}
-          </p>
-        )}
+        <h2>{editingClass ? 'Sửa lớp học' : 'Tạo lớp học mới'}</h2>
 
         <form onSubmit={handleClassModalSubmit} className="student-form">
           <label>
@@ -698,13 +693,14 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             />
           </label>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
+            <label style={{ minWidth: 0 }}>
               Giảng viên phụ trách
               <select
                 value={classTeacherIdInput}
                 disabled={!isAdmin || savingClass}
                 onChange={(e) => setClassTeacherIdInput(e.target.value)}
+                style={{ textOverflow: 'ellipsis' }}
               >
                 {isAdmin && teachersList.length === 0 && (
                   <option value="">-- Chưa có giảng viên --</option>
@@ -720,18 +716,18 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               </select>
             </label>
 
-            <label>
+            <label style={{ minWidth: 0 }}>
               Phòng học
               <select
                 value={classRoomIdInput}
                 disabled={savingClass}
                 onChange={(e) => setClassRoomIdInput(e.target.value)}
+                style={{ textOverflow: 'ellipsis' }}
               >
                 <option value="">-- Chọn phòng học --</option>
                 {roomsList.map((r) => (
                   <option key={r.id} value={String(r.id)}>
-                    {r.code} · {r.name}
-                    {r.building ? ` (${r.building})` : ''}
+                    {r.code}
                   </option>
                 ))}
               </select>
@@ -850,8 +846,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                   )}
                   {roomsList.map((r) => (
                     <option key={r.id} value={r.code}>
-                      {r.code} · {r.name}
-                      {r.building ? ` (${r.building})` : ''}
+                      {r.code}
                     </option>
                   ))}
                 </select>

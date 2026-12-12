@@ -1187,6 +1187,7 @@
   margin-bottom: 4px;
 }
 
+.student-form .photo-preview-box,
 .photo-preview-box {
   width: 76px;
   height: 100px;
@@ -1257,6 +1258,7 @@
   flex-wrap: wrap;
 }
 
+.student-form .photo-file-btn,
 .photo-file-btn {
   display: inline-flex;
   align-items: center;
