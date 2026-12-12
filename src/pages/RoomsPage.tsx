@@ -4,6 +4,7 @@ import {
   BackendApiError,
   createRoomApi,
   deleteRoomApi,
+  hasPermission,
   listRoomsApi,
   notifyApiError,
   notifyApiSuccess,
@@ -20,7 +21,9 @@ import { RowActions } from '../components/RowActions';
 const PAGE_SIZE = 10;
 
 export function RoomsPage({ currentUser }: { currentUser: AuthUser | null }) {
-  const canManage = currentUser?.role === 'ADMIN';
+  const canCreate = hasPermission(currentUser, 'room_create');
+  const canEdit = hasPermission(currentUser, 'room_edit');
+  const canDelete = hasPermission(currentUser, 'room_delete');
 
   const [rooms, setRooms] = useState<RoomItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -212,7 +215,7 @@ export function RoomsPage({ currentUser }: { currentUser: AuthUser | null }) {
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{filtered.length} bản ghi</span>
-            {canManage && (
+            {canCreate && (
               <button className="primary-button" type="button" onClick={openCreate}>
                 + Thêm phòng học
               </button>
@@ -281,9 +284,9 @@ export function RoomsPage({ currentUser }: { currentUser: AuthUser | null }) {
                   key="act"
                   isLocked={item.status === 'LOCKED'}
                   disabled={busyId === item.id}
-                  showLock={canManage}
-                  showEdit={canManage}
-                  showDelete={canManage}
+                  showLock={canEdit}
+                  showEdit={canEdit}
+                  showDelete={canDelete}
                   onDetail={() => setDetailRoom(item)}
                   onLock={() => handleToggleLock(item)}
                   onEdit={() => openEdit(item)}
@@ -329,7 +332,7 @@ export function RoomsPage({ currentUser }: { currentUser: AuthUser | null }) {
               <dt>Ngày tạo</dt>
               <dd>{formatDate(detailRoom.createdAt)}</dd>
             </dl>
-            {canManage && (
+            {canEdit && (
               <div className="detail-actions">
                 <button
                   type="button"

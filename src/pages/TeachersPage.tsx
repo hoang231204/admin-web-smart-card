@@ -4,6 +4,7 @@ import {
   BackendApiError,
   createTeacherApi,
   deleteTeacherApi,
+  hasPermission,
   listTeachersApi,
   notifyApiError,
   notifyApiSuccess,
@@ -20,7 +21,9 @@ import { RowActions } from '../components/RowActions';
 const PAGE_SIZE = 10;
 
 export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) {
-  const canManage = currentUser?.role === 'ADMIN';
+  const canCreate = hasPermission(currentUser, 'teacher_create');
+  const canEdit = hasPermission(currentUser, 'teacher_edit');
+  const canDelete = hasPermission(currentUser, 'teacher_delete');
 
   const [teachers, setTeachers] = useState<TeacherItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -229,7 +232,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{filtered.length} bản ghi</span>
-            {canManage && (
+            {canCreate && (
               <button className="primary-button" type="button" onClick={openCreate}>
                 + Thêm giảng viên
               </button>
@@ -298,9 +301,9 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
                   key="act"
                   isLocked={item.status === 'LOCKED'}
                   disabled={busyId === item.userId}
-                  showLock={canManage}
-                  showEdit={canManage}
-                  showDelete={canManage}
+                  showLock={canEdit}
+                  showEdit={canEdit}
+                  showDelete={canDelete}
                   onDetail={() => setDetailTeacher(item)}
                   onLock={() => handleToggleLock(item)}
                   onEdit={() => openEdit(item)}
@@ -348,7 +351,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
               <dt>Ngày tạo</dt>
               <dd>{formatDate(detailTeacher.createdAt)}</dd>
             </dl>
-            {canManage && (
+            {canEdit && (
               <div className="detail-actions">
                 <button
                   type="button"

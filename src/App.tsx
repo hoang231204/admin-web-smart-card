@@ -97,7 +97,7 @@ const NAV_ITEMS: NavItem[] = [
     path: '/teachers',
     label: 'Giảng viên',
     group: 'manage',
-    requiredPermission: 'user_view',
+    requiredPermission: 'teacher_view',
     icon: (p) => <UserSolidIcon {...p} />,
   },
   {
@@ -105,7 +105,7 @@ const NAV_ITEMS: NavItem[] = [
     path: '/rooms',
     label: 'Phòng học',
     group: 'manage',
-    requiredPermission: 'user_view',
+    requiredPermission: 'room_view',
     icon: (p) => <DashboardIcon {...p} />,
   },
   {
