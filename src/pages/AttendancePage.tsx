@@ -633,7 +633,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         <h2>{editingClass ? `Sửa lớp học` : 'Tạo lớp học mới'}</h2>
         {!editingClass && (
           <p className="form-note">
-            Nhập tên lớp và nạp danh sách sinh viên từ file Excel. Sau khi tạo lớp, bạn vào lớp để tạo các ca học (phòng học, giờ vào, giờ ra).
+            {/* Nhập tên lớp và nạp danh sách sinh viên từ file Excel. Sau khi tạo lớp, bạn vào lớp để tạo các ca học (phòng học, giờ vào, giờ ra). */}
           </p>
         )}
 
@@ -644,52 +644,38 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               required
               value={classNameInput}
               onChange={(e) => setClassNameInput(e.target.value)}
-              placeholder="vd: Lập trình nhúng & Thẻ thông minh (L01)"
+              placeholder="vd: Lập trình nhúng"
             />
           </label>
 
           {!editingClass && (
-            <>
-              <label>
-                Danh sách sinh viên từ file Excel (.xlsx, .xls, .csv)
-                <input
-                  type="file"
-                  accept=".xlsx,.xls,.csv"
-                  onChange={(e) => void handleCreateClassExcelChange(e)}
-                />
-                <small className="muted">
-                  File Excel cần có cột <code>MaSV</code> (hoặc <code>Mã SV</code>) và{' '}
-                  <code>HoTen</code> (hoặc <code>Họ tên</code>).{' '}
-                  <button
-                    type="button"
-                    style={{
-                      border: 'none',
-                      background: 'none',
-                      color: '#4e73df',
-                      textDecoration: 'underline',
-                      cursor: 'pointer',
-                      padding: 0,
-                      fontWeight: 600,
-                    }}
-                    onClick={downloadExcelTemplate}
-                  >
-                    Tải file mẫu (.xlsx)
-                  </button>
+            <div className="excel-upload-card">
+              <div className="excel-upload-head">
+                <span className="excel-upload-title">Danh sách sinh viên từ file Excel</span>
+              </div>
+              <div className="excel-upload-actions">
+                <label className={`photo-file-btn ${savingClass ? 'disabled' : ''}`}>
+                  <input
+                    type="file"
+                    className="sr-only-input"
+                    accept=".xlsx,.xls,.csv"
+                    disabled={savingClass}
+                    onChange={(e) => void handleCreateClassExcelChange(e)}
+                  />
+                  {importedStudents.length > 0 ? 'Đổi file Excel' : 'Chọn file Excel'}
+                </label>
+              </div>
+              {importedStudents.length > 0 ? (
+                <small className="excel-file-status loaded">
+                  Đã nạp {importedStudents.length} sinh viên từ {importFileName}
                 </small>
-              </label>
-
-              {importedStudents.length > 0 && (
-                <div className="notice" role="status">
-                  Đã đọc <strong>{importedStudents.length} sinh viên</strong> từ{' '}
-                  <code className="mono">{importFileName}</code> (vd:{' '}
-                  {importedStudents
-                    .slice(0, 3)
-                    .map((s) => `${s.studentCode} - ${s.fullName}`)
-                    .join(', ')}
-                  {importedStudents.length > 3 ? '…' : ''}).
-                </div>
+              ) : (
+                <small className="excel-file-status">
+                  File Excel cần có cột <strong>MaSV</strong> (hoặc <strong>Mã SV</strong>) và{' '}
+                  <strong>HoTen</strong> (hoặc <strong>Họ tên</strong>).
+                </small>
               )}
-            </>
+            </div>
           )}
 
           {classFormError && (
