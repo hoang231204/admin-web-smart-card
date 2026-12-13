@@ -215,6 +215,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [startTimeInput, setStartTimeInput] = useState('07:00');
   const [endTimeInput, setEndTimeInput] = useState('09:30');
   const [graceInput, setGraceInput] = useState('10');
+  const [enforceTimeWindowInput, setEnforceTimeWindowInput] = useState(true);
   const [savingSession, setSavingSession] = useState(false);
   const [sessionFormError, setSessionFormError] = useState('');
 
@@ -359,6 +360,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setStartTimeInput('07:00');
     setEndTimeInput('09:30');
     setGraceInput('10');
+    setEnforceTimeWindowInput(true);
     setSessionFormError('');
     setSessionModalOpen(true);
   }
@@ -372,6 +374,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setStartTimeInput(sess.startTime);
     setEndTimeInput(sess.endTime);
     setGraceInput(String(sess.lateGraceMinutes));
+    setEnforceTimeWindowInput(sess.enforceTimeWindow !== false);
     setSessionFormError('');
     setSessionModalOpen(true);
   }
@@ -554,6 +557,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         startTime: startTimeInput,
         endTime: endTimeInput,
         lateGraceMinutes: Math.max(0, Math.min(60, Number(graceInput) || 10)),
+        enforceTimeWindow: enforceTimeWindowInput,
       };
 
       if (editingSession) {
@@ -865,6 +869,36 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               />
             </label>
           </div>
+
+          <label
+            style={{
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              cursor: 'pointer',
+              padding: '10px 12px',
+              borderRadius: 8,
+              background: enforceTimeWindowInput ? '#f8fafc' : '#fffbeb',
+              border: `1px solid ${enforceTimeWindowInput ? '#e2e8f0' : '#fcd34d'}`,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={enforceTimeWindowInput}
+              onChange={(e) => setEnforceTimeWindowInput(e.target.checked)}
+              style={{ width: 16, height: 16, margin: 0 }}
+            />
+            <span style={{ fontSize: 13, lineHeight: 1.4 }}>
+              <strong>Ràng buộc khung giờ điểm danh</strong>
+              <br />
+              <small style={{ color: '#64748b', fontWeight: 400 }}>
+                {enforceTimeWindowInput
+                  ? 'Đang bật: chỉ cho quẹt thẻ đúng ngày học (trước giờ vào 15p → sau giờ ra 30p).'
+                  : 'Chế độ Demo: cho phép quẹt thẻ điểm danh bất cứ lúc nào để kiểm thử.'}
+              </small>
+            </span>
+          </label>
 
           {sessionFormError && (
             <p className="form-error" role="alert">

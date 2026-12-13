@@ -168,6 +168,7 @@ export interface AttendanceSessionSummary {
   startTime: string; // HH:mm
   endTime: string; // HH:mm
   lateGraceMinutes: number;
+  enforceTimeWindow?: boolean;
   stats: AttendanceStats;
   createdAt: string;
 }

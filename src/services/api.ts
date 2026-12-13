@@ -736,6 +736,7 @@ export async function createAttendanceSessionApi(
     startTime: string;
     endTime: string;
     lateGraceMinutes?: number;
+    enforceTimeWindow?: boolean;
   },
 ): Promise<AttendanceSessionDetail> {
   return requestBackend<AttendanceSessionDetail>(
@@ -786,6 +787,7 @@ export async function updateAttendanceSessionApi(
     startTime?: string;
     endTime?: string;
     lateGraceMinutes?: number;
+    enforceTimeWindow?: boolean;
   },
 ): Promise<AttendanceSessionDetail> {
   return requestBackend<AttendanceSessionDetail>(`/api/v1/admin/attendance/sessions/${sessionId}`, {
@@ -1171,6 +1173,24 @@ export async function resetCardApi(
   return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/reset`, {
     method: 'POST',
     body: { mode },
+  });
+}
+
+export async function resetCardPinApi(
+  cardId: string,
+  reason = 'FORGOT_PIN',
+): Promise<{
+  cardId: string;
+  cardNumber: string;
+  cardStatus: string;
+  pinBlocked: boolean;
+  pinAttemptsRemaining: number;
+  mustChangePin: boolean;
+  defaultPin: string;
+}> {
+  return requestBackend(`/api/v1/admin/cards/${encodeURIComponent(cardId)}/reset-pin`, {
+    method: 'POST',
+    body: { reason },
   });
 }
 

@@ -5,13 +5,14 @@ import {
   notifyApiError,
   notifyApiSuccess,
   reissueCardApi,
+  resetCardPinApi,
   retryProvisionCardApi,
   updateCardStatusApi,
 } from '../services/api';
 import { formatDate } from '../utils/format';
 import { Badge } from './Badge';
 
-type LifecycleAction = 'REACTIVATE' | 'BLOCKED' | 'REVOKE' | 'REISSUE';
+type LifecycleAction = 'REACTIVATE' | 'BLOCKED' | 'RESET_PIN' | 'REVOKE' | 'REISSUE';
 
 const ACTION_CONFIG: Record<
   LifecycleAction,
@@ -42,6 +43,17 @@ const ACTION_CONFIG: Record<
       { value: 'ADMIN_REQUEST', label: 'ADMIN_REQUEST · Mở khóa theo yêu cầu quản trị' },
     ],
     successPrefix: 'Đã mở khóa thẻ',
+  },
+  RESET_PIN: {
+    title: 'Xác nhận đặt lại mã PIN mặc định (123456)',
+    confirmLabel: 'Đặt lại PIN về 123456',
+    danger: true,
+    reasons: [
+      { value: 'FORGOT_PIN', label: 'FORGOT_PIN · Sinh viên quên mã PIN' },
+      { value: 'PIN_BLOCKED', label: 'PIN_BLOCKED · Thẻ bị khóa PIN sau 3 lần sai' },
+      { value: 'ADMIN_REQUEST', label: 'ADMIN_REQUEST · Đặt lại PIN theo yêu cầu quản trị' },
+    ],
+    successPrefix: 'Đã đặt lại mã PIN mặc định (123456) cho thẻ',
   },
   REVOKE: {
     title: 'Xác nhận thu hồi vĩnh viễn thẻ',
@@ -103,6 +115,14 @@ export function CardDetail({
       if (pendingAction === 'REISSUE') {
         const res = await reissueCardApi(card.id, reason);
         const msg = `Đã thu hồi thẻ cũ ${res.oldCardNumber} và cấp thẻ mới ${res.newCard.cardNumber ?? res.newCard.cardId} (PIN mặc định 123456).`;
+        notifyApiSuccess(msg);
+        setPendingAction(null);
+        onCardUpdated(msg);
+        return;
+      }
+      if (pendingAction === 'RESET_PIN') {
+        const res = await resetCardPinApi(card.id, reason);
+        const msg = `Đã đặt lại mã PIN thẻ ${res.cardNumber} về mặc định ${res.defaultPin} (bắt buộc đổi PIN lần đầu).`;
         notifyApiSuccess(msg);
         setPendingAction(null);
         onCardUpdated(msg);
@@ -207,6 +227,14 @@ export function CardDetail({
                 Khóa thẻ
               </button>
               <button
+                className="refresh"
+                type="button"
+                disabled={busy}
+                onClick={() => openConfirm('RESET_PIN')}
+              >
+                Đặt lại PIN
+              </button>
+              <button
                 className="danger-button"
                 type="button"
                 disabled={busy}
@@ -236,6 +264,14 @@ export function CardDetail({
                 onClick={() => openConfirm('REACTIVATE')}
               >
                 Mở khóa thẻ
+              </button>
+              <button
+                className="refresh"
+                type="button"
+                disabled={busy}
+                onClick={() => openConfirm('RESET_PIN')}
+              >
+                Đặt lại PIN
               </button>
               <button
                 className="danger-button"
