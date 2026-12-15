@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { AuthUser, TeacherItem } from '../types/admin';
 import {
+  ACTION_FAILED_MESSAGE,
   BackendApiError,
   createTeacherApi,
   deleteTeacherApi,
@@ -12,7 +13,9 @@ import {
   updateTeacherStatusApi,
 } from '../services/api';
 import { formatDate } from '../utils/format';
+import { pushToast } from '../utils/toast';
 import { Badge } from '../components/Badge';
+import { BulkActionBar, type BulkAction } from '../components/BulkActionBar';
 import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
 import { DataTable } from '../components/DataTable';
 import { Pager } from '../components/Pager';
@@ -30,8 +33,13 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'LOCKED'>('ALL');
+  const [sort, setSort] = useState<'default' | 'newest' | 'oldest' | 'name-asc' | 'name-desc'>('default');
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkAction, setBulkAction] = useState<BulkAction>('');
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const [detailTeacher, setDetailTeacher] = useState<TeacherItem | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -180,6 +188,11 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
         setBusyId(item.userId);
         try {
           await deleteTeacherApi(item.userId);
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(String(item.userId));
+            return next;
+          });
           notifyApiSuccess(`Đã xóa giảng viên ${item.fullName}.`);
           setConfirmDialog(null);
           setReloadKey((k) => k + 1);
@@ -193,22 +206,93 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
     });
   }
 
+  function toggleRow(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll(keys: string[]) {
+    setSelectedIds((prev) => {
+      const allSelected = keys.length > 0 && keys.every((id) => prev.has(id));
+      const next = new Set(prev);
+      if (allSelected) keys.forEach((id) => next.delete(id));
+      else keys.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
+  function handleBulkApply() {
+    const ids = Array.from(selectedIds).map((v) => Number(v));
+    if (!bulkAction || ids.length === 0 || bulkBusy) return;
+    const isDelete = bulkAction === 'DELETE';
+    const actionLabel = isDelete ? 'xóa' : 'khóa';
+    setConfirmDialog({
+      eyebrow: 'THAO TÁC HÀNG LOẠT',
+      title: isDelete ? 'Xác nhận xóa giảng viên' : 'Xác nhận khóa giảng viên',
+      message: `Bạn có chắc chắn muốn ${actionLabel} ${ids.length} giảng viên đã chọn?`,
+      confirmLabel: isDelete ? 'Xóa đã chọn' : 'Khóa đã chọn',
+      tone: 'danger',
+      onConfirm: async () => {
+        setBulkBusy(true);
+        try {
+          const results = await Promise.allSettled(
+            ids.map((id) => (isDelete ? deleteTeacherApi(id) : updateTeacherStatusApi(id, 'LOCKED'))),
+          );
+          const ok = results.filter((r) => r.status === 'fulfilled').length;
+          const fail = results.length - ok;
+          if (fail === 0) {
+            notifyApiSuccess(`Đã ${actionLabel} thành công ${ok} giảng viên.`);
+          } else {
+            const firstErr = results.find((r) => r.status === 'rejected');
+            const errObj = firstErr && firstErr.status === 'rejected' ? firstErr.reason : null;
+            const errStatus = errObj instanceof BackendApiError ? errObj.status : undefined;
+            pushToast({
+              type: 'error',
+              status: errStatus,
+              message: ACTION_FAILED_MESSAGE,
+            });
+          }
+          setSelectedIds(new Set());
+          setBulkAction('');
+          if (ok > 0) setReloadKey((k) => k + 1);
+          setConfirmDialog(null);
+        } finally {
+          setBulkBusy(false);
+        }
+      },
+    });
+  }
+
   const normalizedQuery = query.trim().toLowerCase();
-  const filtered = teachers.filter((item) => {
-    if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
-    if (!normalizedQuery) return true;
-    return `${item.teacherCode} ${item.fullName} ${item.username} ${item.email ?? ''} ${item.department ?? ''}`
-      .toLowerCase()
-      .includes(normalizedQuery);
-  });
+  const filtered = teachers
+    .filter((item) => {
+      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+      if (!normalizedQuery) return true;
+      return `${item.teacherCode} ${item.fullName} ${item.username} ${item.email ?? ''} ${item.department ?? ''}`
+        .toLowerCase()
+        .includes(normalizedQuery);
+    })
+    .sort((a, b) => {
+      if (sort === 'newest') return b.createdAt.localeCompare(a.createdAt);
+      if (sort === 'oldest') return a.createdAt.localeCompare(b.createdAt);
+      if (sort === 'name-asc') return a.fullName.localeCompare(b.fullName, 'vi');
+      if (sort === 'name-desc') return b.fullName.localeCompare(a.fullName, 'vi');
+      return 0;
+    });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const rowKeys = paged.map((i) => String(i.userId));
+  const allChecked = rowKeys.length > 0 && rowKeys.every((id) => selectedIds.has(id));
 
   return (
     <>
-      <section className="panel">
+      <section className="panel table-panel">
         <div className="panel-head">
           <div>
             <h2>Danh sách giảng viên</h2>
@@ -232,11 +316,11 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder="Mã GV, họ tên, tài khoản, bộ môn…"
+              placeholder="Tên, mã, nội dung…"
             />
           </label>
           <label className="filter-label">
-            Trạng thái
+            Bộ lọc
             <select
               value={statusFilter}
               onChange={(e) => {
@@ -249,7 +333,36 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
               <option value="LOCKED">Đã khóa</option>
             </select>
           </label>
+          <label className="filter-label">
+            Sắp xếp
+            <select
+              value={sort}
+              onChange={(e) => {
+                setSort(
+                  e.target.value as 'default' | 'newest' | 'oldest' | 'name-asc' | 'name-desc',
+                );
+                setPage(1);
+              }}
+            >
+              <option value="default">Mặc định</option>
+              <option value="newest">Mới nhất</option>
+              <option value="oldest">Cũ nhất</option>
+              <option value="name-asc">Tên A → Z</option>
+              <option value="name-desc">Tên Z → A</option>
+            </select>
+          </label>
         </div>
+
+        <BulkActionBar
+          selectedCount={selectedIds.size}
+          action={bulkAction}
+          busy={bulkBusy}
+          allowDelete={canDelete}
+          allowLock={canEdit}
+          onActionChange={setBulkAction}
+          onApply={handleBulkApply}
+          onClear={() => setSelectedIds(new Set())}
+        />
 
         {error && (
           <p className="form-error" role="alert" style={{ marginBottom: 12 }}>
@@ -263,37 +376,58 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
           <>
             <DataTable
               headings={[
+                <input
+                  key="chk-all"
+                  type="checkbox"
+                  className="row-checkbox"
+                  aria-label="Chọn tất cả"
+                  checked={allChecked}
+                  onChange={() => toggleAll(rowKeys)}
+                />,
                 'Mã GV',
                 'Họ và tên',
                 'Tài khoản',
-                'Khoa / Bộ môn',
+                'Khoa',
                 'Số lớp',
                 'Trạng thái',
                 'Ngày tạo',
                 'Thao tác',
               ]}
-              rows={paged.map((item) => [
-                <strong key="code" className="mono">{item.teacherCode}</strong>,
-                item.fullName,
-                <span key="u" className="mono">{item.username}</span>,
-                item.department || '—',
-                `${item.classroomCount}`,
-                <Badge key="st" value={item.status} />,
-                formatDate(item.createdAt),
-                <RowActions
-                  key="act"
-                  isLocked={item.status === 'LOCKED'}
-                  disabled={busyId === item.userId}
-                  showLock={canEdit}
-                  showEdit={canEdit}
-                  showDelete={canDelete}
-                  onDetail={() => setDetailTeacher(item)}
-                  onLock={() => handleToggleLock(item)}
-                  onEdit={() => openEdit(item)}
-                  onDelete={() => handleDelete(item)}
-                />,
-              ])}
-              rowKeys={paged.map((i) => String(i.userId))}
+              rows={paged.map((item) => {
+                const key = String(item.userId);
+                return [
+                  <input
+                    key="chk"
+                    type="checkbox"
+                    className="row-checkbox"
+                    aria-label={`Chọn ${item.fullName}`}
+                    checked={selectedIds.has(key)}
+                    onChange={() => toggleRow(key)}
+                  />,
+                  <strong key="code" className="mono">{item.teacherCode}</strong>,
+                  item.fullName,
+                  <span key="u" className="mono">{item.username}</span>,
+                  item.department || '—',
+                  `${item.classroomCount}`,
+                  <Badge key="st" value={item.status} />,
+                  formatDate(item.createdAt),
+                  <RowActions
+                    key="act"
+                    isLocked={item.status === 'LOCKED'}
+                    disabled={busyId === item.userId || bulkBusy}
+                    showLock={canEdit}
+                    showEdit={canEdit}
+                    showDelete={canDelete}
+                    onDetail={() => setDetailTeacher(item)}
+                    onLock={() => handleToggleLock(item)}
+                    onEdit={() => openEdit(item)}
+                    onDelete={() => handleDelete(item)}
+                  />,
+                ];
+              })}
+              rowKeys={rowKeys}
+              selectedIds={selectedIds}
+              selectable
               empty="Chưa có giảng viên nào. Nhấn '+ Thêm giảng viên' để tạo mới."
             />
             <Pager page={safePage} pages={totalPages} total={filtered.length} onPage={setPage} />
@@ -406,7 +540,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
                 />
               </label>
               <label>
-                Khoa / Bộ môn
+                Khoa
                 <input
                   maxLength={128}
                   value={department}
