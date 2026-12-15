@@ -66,6 +66,66 @@
   color: var(--sb-muted);
 }
 
+.session-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.session-kpi-card {
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-border);
+  border-top-width: 3px;
+  border-radius: 8px;
+  box-shadow: var(--sb-shadow);
+  padding: 14px 12px;
+  text-align: center;
+  min-width: 0;
+}
+
+.session-kpi-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-kpi-value {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--sb-text-dark);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.session-kpi-unit {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sb-muted);
+}
+
+@media (max-width: 1100px) {
+  .session-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .session-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .kpi-icon {
   width: 34px;
   height: 34px;
