@@ -11,6 +11,7 @@ import type {
   TeacherItem,
 } from '../types/admin';
 import {
+  ACTION_FAILED_MESSAGE,
   BackendApiError,
   createAttendanceSessionApi,
   createClassroomApi,
@@ -31,7 +32,9 @@ import {
   type AttendanceStudentUploadInput,
 } from '../services/api';
 import { formatDate } from '../utils/format';
+import { pushToast } from '../utils/toast';
 import { Badge } from '../components/Badge';
+import { BulkActionBar, type BulkAction } from '../components/BulkActionBar';
 import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
 import { DataTable } from '../components/DataTable';
 import { Pager } from '../components/Pager';
@@ -168,8 +171,11 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [classStatusFilter, setClassStatusFilter] = useState<'ALL' | 'ACTIVE' | 'LOCKED'>('ALL');
   const [classTeacherFilter, setClassTeacherFilter] = useState('ALL');
-  const [classSort, setClassSort] = useState<'newest' | 'oldest' | 'name' | 'students'>('newest');
+  const [classSort, setClassSort] = useState<'default' | 'newest' | 'oldest' | 'name' | 'students'>('default');
   const [classPage, setClassPage] = useState(1);
+  const [selectedClassIds, setSelectedClassIds] = useState<Set<string>>(new Set());
+  const [classBulkAction, setClassBulkAction] = useState<BulkAction>('');
+  const [classBulkBusy, setClassBulkBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
@@ -969,70 +975,70 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     });
 
     const studentRows = filteredStudents.map((s) => [
-        <span key="code" className="mono">
-          {s.studentCode}
-        </span>,
-        <div key="name">
-          <strong>{s.fullName}</strong>
-          {s.className ? (
-            <div className="muted" style={{ fontSize: 12 }}>
-              {s.className}
-            </div>
-          ) : null}
-        </div>,
-        <span key="card" className="mono">
-          {s.cardNumber || '—'}
-        </span>,
-        <div key="in">
-          <Badge
-            value={
-              s.checkInStatus === 'ON_TIME'
-                ? 'ACTIVE'
-                : s.checkInStatus === 'LATE'
-                  ? 'PENDING'
-                  : 'REVOKED'
-            }
-            label={
-              s.checkInStatus === 'ON_TIME'
-                ? 'Đúng giờ'
-                : s.checkInStatus === 'LATE'
-                  ? `Muộn ${s.lateMinutes ?? 0}p`
-                  : 'Vắng mặt'
-            }
-          />
-          <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
-            {s.checkInTime ?? 'Chưa điểm danh'}
-            {s.checkInCounter ? ` · #${s.checkInCounter}` : ''}
+      <span key="code" className="mono">
+        {s.studentCode}
+      </span>,
+      <div key="name">
+        <strong>{s.fullName}</strong>
+        {s.className ? (
+          <div className="muted" style={{ fontSize: 12 }}>
+            {s.className}
           </div>
-        </div>,
-        <div key="out">
-          <Badge
-            value={
-              s.checkOutStatus === 'CHECKED_OUT'
-                ? 'ACTIVE'
-                : s.checkOutStatus === 'LEFT_EARLY'
-                  ? 'PENDING'
-                  : 'SUSPENDED'
-            }
-            label={
-              s.checkOutStatus === 'CHECKED_OUT'
-                ? 'Đã ra'
-                : s.checkOutStatus === 'LEFT_EARLY'
-                  ? 'Về sớm'
-                  : 'Chưa ra'
-            }
-          />
-          <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
-            {s.checkOutTime ?? '—'}
-            {s.checkOutCounter ? ` · #${s.checkOutCounter}` : ''}
-          </div>
-        </div>,
+        ) : null}
+      </div>,
+      <span key="card" className="mono">
+        {s.cardNumber || '—'}
+      </span>,
+      <div key="in">
         <Badge
-          key="comp"
-          value={s.completed ? 'ACTIVE' : 'SUSPENDED'}
-          label={s.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
-        />,
-      ]);
+          value={
+            s.checkInStatus === 'ON_TIME'
+              ? 'ACTIVE'
+              : s.checkInStatus === 'LATE'
+                ? 'PENDING'
+                : 'REVOKED'
+          }
+          label={
+            s.checkInStatus === 'ON_TIME'
+              ? 'Đúng giờ'
+              : s.checkInStatus === 'LATE'
+                ? `Muộn ${s.lateMinutes ?? 0}p`
+                : 'Vắng mặt'
+          }
+        />
+        <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
+          {s.checkInTime ?? 'Chưa điểm danh'}
+          {s.checkInCounter ? ` · #${s.checkInCounter}` : ''}
+        </div>
+      </div>,
+      <div key="out">
+        <Badge
+          value={
+            s.checkOutStatus === 'CHECKED_OUT'
+              ? 'ACTIVE'
+              : s.checkOutStatus === 'LEFT_EARLY'
+                ? 'PENDING'
+                : 'SUSPENDED'
+          }
+          label={
+            s.checkOutStatus === 'CHECKED_OUT'
+              ? 'Đã ra'
+              : s.checkOutStatus === 'LEFT_EARLY'
+                ? 'Về sớm'
+                : 'Chưa ra'
+          }
+        />
+        <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
+          {s.checkOutTime ?? '—'}
+          {s.checkOutCounter ? ` · #${s.checkOutCounter}` : ''}
+        </div>
+      </div>,
+      <Badge
+        key="comp"
+        value={s.completed ? 'ACTIVE' : 'SUSPENDED'}
+        label={s.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
+      />,
+    ]);
 
     return (
       <>
@@ -1330,7 +1336,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             <section className="panel table-panel">
               <div className="panel-head">
                 <div>
-                  <h2>Danh sách ca học (buổi điểm danh)</h2>
+                  <h2>Danh sách buổi học</h2>
                 </div>
                 <div className="panel-head-actions">
                   <span className="quiet-pill">{selectedClass.sessions.length} ca học</span>
@@ -1483,6 +1489,67 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   }
 
   // ==================== LEVEL 1: DANH SÁCH LỚP HỌC ====================
+  function toggleClassRow(id: string) {
+    setSelectedClassIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllClassRows(keys: string[]) {
+    setSelectedClassIds((prev) => {
+      const allSelected = keys.length > 0 && keys.every((id) => prev.has(id));
+      const next = new Set(prev);
+      if (allSelected) keys.forEach((id) => next.delete(id));
+      else keys.forEach((id) => next.add(id));
+      return next;
+    });
+  }
+
+  function handleClassBulkApply() {
+    const ids = Array.from(selectedClassIds).map((v) => Number(v));
+    if (!classBulkAction || ids.length === 0 || classBulkBusy) return;
+    const isDelete = classBulkAction === 'DELETE';
+    const actionLabel = isDelete ? 'xóa' : 'khóa';
+    setConfirmDialog({
+      eyebrow: 'THAO TÁC HÀNG LOẠT',
+      title: isDelete ? 'Xác nhận xóa lớp học' : 'Xác nhận khóa lớp học',
+      message: `Bạn có chắc chắn muốn ${actionLabel} ${ids.length} lớp học đã chọn?`,
+      confirmLabel: isDelete ? 'Xóa đã chọn' : 'Khóa đã chọn',
+      tone: 'danger',
+      onConfirm: async () => {
+        setClassBulkBusy(true);
+        try {
+          const results = await Promise.allSettled(
+            ids.map((id) => (isDelete ? deleteClassroomApi(id) : updateClassroomStatusApi(id, 'LOCKED'))),
+          );
+          const ok = results.filter((r) => r.status === 'fulfilled').length;
+          const fail = results.length - ok;
+          if (fail === 0) {
+            notifyApiSuccess(`Đã ${actionLabel} thành công ${ok} lớp học.`);
+          } else {
+            const firstErr = results.find((r) => r.status === 'rejected');
+            const errObj = firstErr && firstErr.status === 'rejected' ? firstErr.reason : null;
+            const errStatus = errObj instanceof BackendApiError ? errObj.status : undefined;
+            pushToast({
+              type: 'error',
+              status: errStatus,
+              message: ACTION_FAILED_MESSAGE,
+            });
+          }
+          setSelectedClassIds(new Set());
+          setClassBulkAction('');
+          if (ok > 0) setReloadKey((k) => k + 1);
+          setConfirmDialog(null);
+        } finally {
+          setClassBulkBusy(false);
+        }
+      },
+    });
+  }
+
   const teacherOptions = Array.from(new Set(classrooms.map((c) => c.teacherUsername))).sort((a, b) =>
     a.localeCompare(b, 'vi'),
   );
@@ -1496,10 +1563,11 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
       return true;
     })
     .sort((a, b) => {
+      if (classSort === 'newest') return b.createdAt.localeCompare(a.createdAt);
       if (classSort === 'oldest') return a.createdAt.localeCompare(b.createdAt);
       if (classSort === 'name') return a.name.localeCompare(b.name, 'vi');
       if (classSort === 'students') return b.studentCount - a.studentCount;
-      return b.createdAt.localeCompare(a.createdAt);
+      return 0;
     });
 
   const classPerPage = 10;
@@ -1509,42 +1577,84 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     (safeClassPage - 1) * classPerPage,
     safeClassPage * classPerPage,
   );
+  const classRowKeys = pagedClassrooms.map((cls) => String(cls.id));
+  const allClassesChecked =
+    classRowKeys.length > 0 && classRowKeys.every((id) => selectedClassIds.has(id));
 
-  const classRows = pagedClassrooms.map((cls) => [
-    <strong key="name">{cls.name}</strong>,
-    <span key="gv">{cls.teacherUsername}</span>,
-    <span key="room" className="mono">
-      {cls.room || '—'}
-    </span>,
-    <Badge key="st" value={cls.status} />,
-    <span key="sv">{cls.studentCount} SV</span>,
-    <span key="sess">{cls.sessionCount} ca</span>,
-    formatDate(cls.createdAt),
-    <div key="actions" className="row-actions">
-      <button
-        type="button"
-        className="act-btn act-create"
-        disabled={actionBusy}
-        onClick={() => {
-          setSelectedClassId(cls.id);
-          setClassTab('sessions');
-        }}
-      >
-        Ca học
-      </button>
-      <RowActions
-        disabled={actionBusy}
-        isLocked={cls.status === 'LOCKED'}
-        onDetail={() => {
-          setSelectedClassId(cls.id);
-          setClassTab('students');
-        }}
-        onLock={() => handleToggleClassLock(cls)}
-        onEdit={() => openEditClassModal(cls)}
-        onDelete={() => handleDeleteClassroom(cls)}
-      />
-    </div>,
-  ]);
+  const teacherByUserId = new Map(teachersList.map((t) => [t.userId, t]));
+
+  function getTeacherParts(cls: ClassRoomSummary): { code: string; name: string } {
+    const matchedTeacher = teacherByUserId.get(cls.teacherId);
+    if (matchedTeacher) {
+      return {
+        code: matchedTeacher.teacherCode || '—',
+        name: matchedTeacher.fullName || cls.teacherUsername || '—',
+      };
+    }
+    const raw = (cls.teacherUsername ?? '').trim();
+    const parsed = raw.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+    if (parsed) {
+      return {
+        code: parsed[2].trim(),
+        name: parsed[1].trim(),
+      };
+    }
+    return {
+      code: '—',
+      name: raw || '—',
+    };
+  }
+
+  const classRows = pagedClassrooms.map((cls) => {
+    const key = String(cls.id);
+    const teacher = getTeacherParts(cls);
+    return [
+      <input
+        key="chk"
+        type="checkbox"
+        className="row-checkbox"
+        aria-label={`Chọn ${cls.name}`}
+        checked={selectedClassIds.has(key)}
+        onChange={() => toggleClassRow(key)}
+      />,
+      <strong key="name">{cls.name}</strong>,
+      <span key="gv-code" className="mono">
+        {teacher.code}
+      </span>,
+      <span key="gv-name">{teacher.name}</span>,
+      <span key="room" className="mono">
+        {cls.room || '—'}
+      </span>,
+      <Badge key="st" value={cls.status} />,
+      <span key="sv">{cls.studentCount} SV</span>,
+      <span key="sess">{cls.sessionCount} ca</span>,
+      formatDate(cls.createdAt),
+      <div key="actions" className="row-actions">
+        <button
+          type="button"
+          className="act-btn act-create"
+          disabled={actionBusy || classBulkBusy}
+          onClick={() => {
+            setSelectedClassId(cls.id);
+            setClassTab('sessions');
+          }}
+        >
+          Ca học
+        </button>
+        <RowActions
+          disabled={actionBusy || classBulkBusy}
+          isLocked={cls.status === 'LOCKED'}
+          onDetail={() => {
+            setSelectedClassId(cls.id);
+            setClassTab('students');
+          }}
+          onLock={() => handleToggleClassLock(cls)}
+          onEdit={() => openEditClassModal(cls)}
+          onDelete={() => handleDeleteClassroom(cls)}
+        />
+      </div>,
+    ];
+  });
 
   return (
     <>
@@ -1580,11 +1690,11 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 setClassSearch(e.target.value);
                 setClassPage(1);
               }}
-              placeholder="Tên lớp học, giảng viên…"
+              placeholder="Tên, mã, nội dung…"
             />
           </label>
           <label className="filter-label">
-            Trạng thái
+            Bộ lọc
             <select
               value={classStatusFilter}
               onChange={(e) => {
@@ -1621,10 +1731,13 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             <select
               value={classSort}
               onChange={(e) => {
-                setClassSort(e.target.value as 'newest' | 'oldest' | 'name' | 'students');
+                setClassSort(
+                  e.target.value as 'default' | 'newest' | 'oldest' | 'name' | 'students',
+                );
                 setClassPage(1);
               }}
             >
+              <option value="default">Mặc định</option>
               <option value="newest">Mới nhất</option>
               <option value="oldest">Cũ nhất</option>
               <option value="name">Tên A → Z</option>
@@ -1632,6 +1745,15 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             </select>
           </label>
         </div>
+
+        <BulkActionBar
+          selectedCount={selectedClassIds.size}
+          action={classBulkAction}
+          busy={classBulkBusy}
+          onActionChange={setClassBulkAction}
+          onApply={handleClassBulkApply}
+          onClear={() => setSelectedClassIds(new Set())}
+        />
 
         {listLoading ? (
           <div className="load-state" role="status">
@@ -1641,8 +1763,17 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           <>
             <DataTable
               headings={[
+                <input
+                  key="chk-all"
+                  type="checkbox"
+                  className="row-checkbox"
+                  aria-label="Chọn tất cả"
+                  checked={allClassesChecked}
+                  onChange={() => toggleAllClassRows(classRowKeys)}
+                />,
                 'Tên lớp học',
-                'Giảng viên',
+                'Mã giảng viên',
+                'Tên giảng viên',
                 'Phòng học',
                 'Trạng thái',
                 'Sĩ số',
@@ -1651,6 +1782,9 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 'Thao tác',
               ]}
               rows={classRows}
+              rowKeys={classRowKeys}
+              selectedIds={selectedClassIds}
+              selectable
               empty="Không có lớp học nào phù hợp."
             />
             <Pager
