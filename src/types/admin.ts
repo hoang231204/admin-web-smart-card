@@ -114,17 +114,19 @@ export interface Transaction {
   createdAt: string;
 }
 
-export type AttendanceCheckInStatus = 'ON_TIME' | 'LATE' | 'ABSENT';
-export type AttendanceCheckOutStatus = 'CHECKED_OUT' | 'LEFT_EARLY' | 'NOT_CHECKED_OUT';
+export type AttendanceCheckInStatus = 'ON_TIME' | 'LATE' | 'ABSENT' | 'EXCUSED';
+export type AttendanceCheckOutStatus = 'CHECKED_OUT' | 'LEFT_EARLY' | 'NOT_CHECKED_OUT' | 'EXCUSED';
 
 export interface AttendanceStats {
   total: number;
   onTime: number;
   late: number;
+  excused?: number;
   absent: number;
   checkedOut: number;
   leftEarly: number;
   completed: number;
+  incomplete?: number;
   present: number;
   attendanceRate: number;
 }
@@ -167,7 +169,10 @@ export interface AttendanceSessionSummary {
   date: string; // YYYY-MM-DD
   startTime: string; // HH:mm
   endTime: string; // HH:mm
+  checkInEarlyMinutes?: number;
   lateGraceMinutes: number;
+  checkOutEarlyMinutes?: number;
+  checkOutLateMinutes?: number;
   enforceTimeWindow?: boolean;
   stats: AttendanceStats;
   createdAt: string;
@@ -214,6 +219,10 @@ export interface ClassRoomSummary {
   status: 'ACTIVE' | 'LOCKED';
   roomId?: number | null;
   room?: string | null;
+  checkInEarlyMinutes?: number;
+  lateGraceMinutes?: number;
+  checkOutEarlyMinutes?: number;
+  checkOutLateMinutes?: number;
   teacherId: number;
   teacherUsername: string;
   studentCount: number;

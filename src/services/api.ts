@@ -541,6 +541,10 @@ export async function createClassroomApi(payload: {
   teacherId?: number | null;
   roomId?: number | null;
   room?: string | null;
+  checkInEarlyMinutes?: number;
+  lateGraceMinutes?: number;
+  checkOutEarlyMinutes?: number;
+  checkOutLateMinutes?: number;
   students: AttendanceStudentUploadInput[];
 }): Promise<ClassRoom> {
   return requestBackend<ClassRoom>('/api/v1/admin/attendance/classrooms', {
@@ -580,6 +584,10 @@ export async function updateClassroomApi(
     teacherId?: number | null;
     roomId?: number | null;
     room?: string | null;
+    checkInEarlyMinutes?: number;
+    lateGraceMinutes?: number;
+    checkOutEarlyMinutes?: number;
+    checkOutLateMinutes?: number;
   },
 ): Promise<ClassRoom> {
   return requestBackend<ClassRoom>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {
@@ -735,7 +743,10 @@ export async function createAttendanceSessionApi(
     date: string;
     startTime: string;
     endTime: string;
+    checkInEarlyMinutes?: number;
     lateGraceMinutes?: number;
+    checkOutEarlyMinutes?: number;
+    checkOutLateMinutes?: number;
     enforceTimeWindow?: boolean;
   },
 ): Promise<AttendanceSessionDetail> {
@@ -778,6 +789,23 @@ export async function tapSessionAttendanceApi(
   });
 }
 
+export async function setStudentSessionExcusedApi(
+  sessionId: number,
+  studentCode: string,
+  excused: boolean,
+): Promise<{
+  record: ClassStudentAttendance;
+  stats: AttendanceStats;
+}> {
+  return requestBackend(
+    `/api/v1/admin/attendance/sessions/${sessionId}/students/${encodeURIComponent(studentCode)}/excuse`,
+    {
+      method: 'PATCH',
+      body: { excused },
+    },
+  );
+}
+
 export async function updateAttendanceSessionApi(
   sessionId: number,
   payload: {
@@ -786,7 +814,10 @@ export async function updateAttendanceSessionApi(
     date?: string;
     startTime?: string;
     endTime?: string;
+    checkInEarlyMinutes?: number;
     lateGraceMinutes?: number;
+    checkOutEarlyMinutes?: number;
+    checkOutLateMinutes?: number;
     enforceTimeWindow?: boolean;
   },
 ): Promise<AttendanceSessionDetail> {
