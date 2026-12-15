@@ -25,7 +25,6 @@ import {
   listTeachersApi,
   notifyApiError,
   notifyApiSuccess,
-  setStudentSessionExcusedApi,
   updateAttendanceSessionApi,
   updateAttendanceSessionStatusApi,
   updateClassroomApi,
@@ -138,22 +137,18 @@ function exportSessionReport(session: AttendanceSessionDetail) {
     SoThe: s.cardNumber ?? '',
     GioVao: s.checkInTime ?? '—',
     TrangThaiDauGio:
-      s.checkInStatus === 'EXCUSED'
-        ? 'Nghỉ phép'
-        : s.checkInStatus === 'ON_TIME'
-          ? 'Đúng giờ'
-          : s.checkInStatus === 'LATE'
-            ? `Muộn ${s.lateMinutes ?? 0} phút`
-            : 'Vắng mặt',
+      s.checkInStatus === 'ON_TIME'
+        ? 'Đúng giờ'
+        : s.checkInStatus === 'LATE'
+          ? `Muộn ${s.lateMinutes ?? 0} phút`
+          : 'Vắng mặt',
     GioRa: s.checkOutTime ?? '—',
     TrangThaiCuoiGio:
-      s.checkOutStatus === 'EXCUSED'
-        ? 'Nghỉ phép'
-        : s.checkOutStatus === 'CHECKED_OUT'
-          ? 'Đã ra'
-          : s.checkOutStatus === 'LEFT_EARLY'
-            ? 'Về sớm'
-            : 'Chưa ra',
+      s.checkOutStatus === 'CHECKED_OUT'
+        ? 'Đã ra'
+        : s.checkOutStatus === 'LEFT_EARLY'
+          ? 'Về sớm'
+          : 'Chưa ra',
     HoanThanhBuoiHoc: s.completed ? 'Có (true)' : 'Chưa (false)',
   }));
   const worksheet = XLSX.utils.json_to_sheet(rows);
@@ -199,10 +194,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [sessionLoading, setSessionLoading] = useState(false);
   const [sessionError, setSessionError] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<
-    'ALL' | AttendanceCheckInStatus | 'COMPLETED' | 'INCOMPLETE'
-  >('ALL');
-  const [excuseBusyCode, setExcuseBusyCode] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceCheckInStatus | 'COMPLETED'>('ALL');
 
   // Reference data: Teachers & Rooms for dropdown selects
   const [teachersList, setTeachersList] = useState<TeacherItem[]>([]);
@@ -214,10 +206,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [classNameInput, setClassNameInput] = useState('');
   const [classTeacherIdInput, setClassTeacherIdInput] = useState('');
   const [classRoomIdInput, setClassRoomIdInput] = useState('');
-  const [classCheckInEarlyInput, setClassCheckInEarlyInput] = useState('15');
-  const [classLateGraceInput, setClassLateGraceInput] = useState('15');
-  const [classCheckOutEarlyInput, setClassCheckOutEarlyInput] = useState('45');
-  const [classCheckOutLateInput, setClassCheckOutLateInput] = useState('15');
   const [importedStudents, setImportedStudents] = useState<AttendanceStudentUploadInput[]>([]);
   const [importFileName, setImportFileName] = useState('');
   const [savingClass, setSavingClass] = useState(false);
@@ -231,11 +219,8 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [roomInput, setRoomInput] = useState('');
   const [dateInput, setDateInput] = useState(() => todayIso());
   const [startTimeInput, setStartTimeInput] = useState('07:00');
-  const [endTimeInput, setEndTimeInput] = useState('09:00');
-  const [sessionCheckInEarlyInput, setSessionCheckInEarlyInput] = useState('15');
-  const [graceInput, setGraceInput] = useState('15');
-  const [sessionCheckOutEarlyInput, setSessionCheckOutEarlyInput] = useState('45');
-  const [sessionCheckOutLateInput, setSessionCheckOutLateInput] = useState('15');
+  const [endTimeInput, setEndTimeInput] = useState('09:30');
+  const [graceInput, setGraceInput] = useState('10');
   const [enforceTimeWindowInput, setEnforceTimeWindowInput] = useState(true);
   const [savingSession, setSavingSession] = useState(false);
   const [sessionFormError, setSessionFormError] = useState('');
@@ -355,10 +340,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           : '',
     );
     setClassRoomIdInput(roomsList[0] ? String(roomsList[0].id) : '');
-    setClassCheckInEarlyInput('15');
-    setClassLateGraceInput('15');
-    setClassCheckOutEarlyInput('45');
-    setClassCheckOutLateInput('15');
     setImportedStudents([]);
     setImportFileName('');
     setClassFormError('');
@@ -370,10 +351,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setClassNameInput(cls.name);
     setClassTeacherIdInput(String(cls.teacherId));
     setClassRoomIdInput(cls.roomId ? String(cls.roomId) : '');
-    setClassCheckInEarlyInput(String(cls.checkInEarlyMinutes ?? 15));
-    setClassLateGraceInput(String(cls.lateGraceMinutes ?? 15));
-    setClassCheckOutEarlyInput(String(cls.checkOutEarlyMinutes ?? 45));
-    setClassCheckOutLateInput(String(cls.checkOutLateMinutes ?? 15));
     setImportedStudents([]);
     setImportFileName('');
     setClassFormError('');
@@ -387,11 +364,8 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setRoomInput(cls.room || roomsList[0]?.code || '');
     setDateInput(todayIso());
     setStartTimeInput('07:00');
-    setEndTimeInput('09:00');
-    setSessionCheckInEarlyInput(String(cls.checkInEarlyMinutes ?? 15));
-    setGraceInput(String(cls.lateGraceMinutes ?? 15));
-    setSessionCheckOutEarlyInput(String(cls.checkOutEarlyMinutes ?? 45));
-    setSessionCheckOutLateInput(String(cls.checkOutLateMinutes ?? 15));
+    setEndTimeInput('09:30');
+    setGraceInput('10');
     setEnforceTimeWindowInput(true);
     setSessionFormError('');
     setSessionModalOpen(true);
@@ -405,10 +379,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setDateInput(sess.date);
     setStartTimeInput(sess.startTime);
     setEndTimeInput(sess.endTime);
-    setSessionCheckInEarlyInput(String(sess.checkInEarlyMinutes ?? 15));
-    setGraceInput(String(sess.lateGraceMinutes ?? 15));
-    setSessionCheckOutEarlyInput(String(sess.checkOutEarlyMinutes ?? 45));
-    setSessionCheckOutLateInput(String(sess.checkOutLateMinutes ?? 15));
+    setGraceInput(String(sess.lateGraceMinutes));
     setEnforceTimeWindowInput(sess.enforceTimeWindow !== false);
     setSessionFormError('');
     setSessionModalOpen(true);
@@ -444,19 +415,12 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     try {
       const parsedTeacherId = classTeacherIdInput ? Number(classTeacherIdInput) : undefined;
       const parsedRoomId = classRoomIdInput ? Number(classRoomIdInput) : null;
-      const timeOffsets = {
-        checkInEarlyMinutes: Math.max(0, Math.min(180, Number(classCheckInEarlyInput) || 0)),
-        lateGraceMinutes: Math.max(0, Math.min(180, Number(classLateGraceInput) || 0)),
-        checkOutEarlyMinutes: Math.max(0, Math.min(180, Number(classCheckOutEarlyInput) || 0)),
-        checkOutLateMinutes: Math.max(0, Math.min(180, Number(classCheckOutLateInput) || 0)),
-      };
 
       if (editingClass) {
         const updated = await updateClassroomApi(editingClass.id, {
           name: trimmedName,
           ...(isAdmin && parsedTeacherId ? { teacherId: parsedTeacherId } : {}),
           roomId: parsedRoomId,
-          ...timeOffsets,
         });
         if (selectedClassId === updated.id) setSelectedClass(updated);
         setClassModalOpen(false);
@@ -467,7 +431,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           name: trimmedName,
           ...(isAdmin && parsedTeacherId ? { teacherId: parsedTeacherId } : {}),
           roomId: parsedRoomId,
-          ...timeOffsets,
           students: importedStudents,
         });
         setClassModalOpen(false);
@@ -599,10 +562,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         date: dateInput || todayIso(),
         startTime: startTimeInput,
         endTime: endTimeInput,
-        checkInEarlyMinutes: Math.max(0, Math.min(180, Number(sessionCheckInEarlyInput) || 0)),
-        lateGraceMinutes: Math.max(0, Math.min(180, Number(graceInput) || 0)),
-        checkOutEarlyMinutes: Math.max(0, Math.min(180, Number(sessionCheckOutEarlyInput) || 0)),
-        checkOutLateMinutes: Math.max(0, Math.min(180, Number(sessionCheckOutLateInput) || 0)),
+        lateGraceMinutes: Math.max(0, Math.min(60, Number(graceInput) || 10)),
         enforceTimeWindow: enforceTimeWindowInput,
       };
 
@@ -672,34 +632,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
       notifyApiError(err, 'Xóa ca học thất bại.');
     } finally {
       setActionBusy(false);
-    }
-  }
-
-  async function handleToggleExcuse(studentCode: string, nextExcused: boolean) {
-    if (!selectedSession || excuseBusyCode) return;
-    setExcuseBusyCode(studentCode);
-    try {
-      const res = await setStudentSessionExcusedApi(selectedSession.id, studentCode, nextExcused);
-      setSelectedSession((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          stats: res.stats,
-          students: prev.students.map((item) =>
-            item.studentCode === studentCode ? res.record : item,
-          ),
-        };
-      });
-      setReloadKey((k) => k + 1);
-      notifyApiSuccess(
-        nextExcused
-          ? `Đã đánh dấu nghỉ phép cho sinh viên ${studentCode}.`
-          : `Đã hủy trạng thái nghỉ phép cho sinh viên ${studentCode}.`,
-      );
-    } catch (err) {
-      notifyApiError(err, 'Không thể cập nhật trạng thái nghỉ phép.');
-    } finally {
-      setExcuseBusyCode(null);
     }
   }
 
@@ -775,61 +707,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 ))}
               </select>
             </label>
-          </div>
-
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: 8,
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 8 }}>
-              Cấu hình mốc thời gian điểm danh (phút)
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <label style={{ margin: 0 }}>
-                Đầu giờ · Trước giờ vào
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={classCheckInEarlyInput}
-                  onChange={(e) => setClassCheckInEarlyInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Đầu giờ · Sau giờ vào (đúng giờ)
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={classLateGraceInput}
-                  onChange={(e) => setClassLateGraceInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Cuối giờ · Trước giờ ra
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={classCheckOutEarlyInput}
-                  onChange={(e) => setClassCheckOutEarlyInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Cuối giờ · Sau giờ ra
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={classCheckOutLateInput}
-                  onChange={(e) => setClassCheckOutLateInput(e.target.value)}
-                />
-              </label>
-            </div>
           </div>
 
           {!editingClass && (
@@ -968,7 +845,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             </label>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
             <label>
               Giờ vào *
               <input
@@ -987,61 +864,16 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 onChange={(e) => setEndTimeInput(e.target.value)}
               />
             </label>
-          </div>
-
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: 8,
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 8 }}>
-              Mốc thời gian điểm danh (phút)
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <label style={{ margin: 0 }}>
-                Đầu giờ · Trước giờ vào
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={sessionCheckInEarlyInput}
-                  onChange={(e) => setSessionCheckInEarlyInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Đầu giờ · Sau giờ vào (đúng giờ)
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={graceInput}
-                  onChange={(e) => setGraceInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Cuối giờ · Trước giờ ra
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={sessionCheckOutEarlyInput}
-                  onChange={(e) => setSessionCheckOutEarlyInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Cuối giờ · Sau giờ ra
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={sessionCheckOutLateInput}
-                  onChange={(e) => setSessionCheckOutLateInput(e.target.value)}
-                />
-              </label>
-            </div>
+            <label>
+              Cho phép trễ (phút)
+              <input
+                type="number"
+                min={0}
+                max={60}
+                value={graceInput}
+                onChange={(e) => setGraceInput(e.target.value)}
+              />
+            </label>
           </div>
 
           <label
@@ -1125,17 +957,12 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     }
 
     const stats = selectedSession.stats;
-    const excusedCount = stats.excused ?? 0;
-    const incompleteCount =
-      stats.incomplete ?? Math.max(0, stats.total - stats.completed - stats.absent);
     const isSessionLocked =
       selectedSession.status === 'LOCKED' || selectedSession.classroomStatus === 'LOCKED';
 
     const filteredStudents = selectedSession.students.filter((s) => {
       if (statusFilter === 'COMPLETED') {
         if (!s.completed) return false;
-      } else if (statusFilter === 'INCOMPLETE') {
-        if (s.completed || s.checkInStatus === 'ABSENT') return false;
       } else if (statusFilter !== 'ALL' && s.checkInStatus !== statusFilter) {
         return false;
       }
@@ -1147,92 +974,71 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
       return true;
     });
 
-    const studentRows = filteredStudents.map((s) => {
-      const isExcused = s.checkInStatus === 'EXCUSED';
-      const isBusyExcuse = excuseBusyCode === s.studentCode;
-      return [
-        <span key="code" className="mono">
-          {s.studentCode}
-        </span>,
-        <div key="name">
-          <strong>{s.fullName}</strong>
-          {s.className ? (
-            <div className="muted" style={{ fontSize: 12 }}>
-              {s.className}
-            </div>
-          ) : null}
-        </div>,
-        <span key="card" className="mono">
-          {s.cardNumber || '—'}
-        </span>,
-        <div key="in">
-          <Badge
-            value={
-              isExcused
-                ? 'PENDING'
-                : s.checkInStatus === 'ON_TIME'
-                  ? 'ACTIVE'
-                  : s.checkInStatus === 'LATE'
-                    ? 'PENDING'
-                    : 'REVOKED'
-            }
-            label={
-              isExcused
-                ? 'Nghỉ phép'
-                : s.checkInStatus === 'ON_TIME'
-                  ? 'Đúng giờ'
-                  : s.checkInStatus === 'LATE'
-                    ? `Muộn ${s.lateMinutes ?? 0}p`
-                    : 'Vắng mặt'
-            }
-          />
-          <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
-            {isExcused ? 'Đã xin phép' : (s.checkInTime ?? 'Chưa điểm danh')}
-            {!isExcused && s.checkInCounter ? ` · #${s.checkInCounter}` : ''}
+    const studentRows = filteredStudents.map((s) => [
+      <span key="code" className="mono">
+        {s.studentCode}
+      </span>,
+      <div key="name">
+        <strong>{s.fullName}</strong>
+        {s.className ? (
+          <div className="muted" style={{ fontSize: 12 }}>
+            {s.className}
           </div>
-        </div>,
-        <div key="out">
-          <Badge
-            value={
-              s.checkOutStatus === 'EXCUSED' || isExcused
-                ? 'PENDING'
-                : s.checkOutStatus === 'CHECKED_OUT'
-                  ? 'ACTIVE'
-                  : s.checkOutStatus === 'LEFT_EARLY'
-                    ? 'PENDING'
-                    : 'SUSPENDED'
-            }
-            label={
-              s.checkOutStatus === 'EXCUSED' || isExcused
-                ? 'Nghỉ phép'
-                : s.checkOutStatus === 'CHECKED_OUT'
-                  ? 'Đã ra'
-                  : s.checkOutStatus === 'LEFT_EARLY'
-                    ? 'Về sớm'
-                    : 'Chưa ra'
-            }
-          />
-          <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
-            {isExcused ? 'Đã xin phép' : (s.checkOutTime ?? '—')}
-            {!isExcused && s.checkOutCounter ? ` · #${s.checkOutCounter}` : ''}
-          </div>
-        </div>,
+        ) : null}
+      </div>,
+      <span key="card" className="mono">
+        {s.cardNumber || '—'}
+      </span>,
+      <div key="in">
         <Badge
-          key="comp"
-          value={s.completed ? 'ACTIVE' : 'SUSPENDED'}
-          label={s.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
-        />,
-        <button
-          key="excuse-btn"
-          type="button"
-          className={isExcused ? 'act-btn act-edit' : 'act-btn act-create'}
-          disabled={isSessionLocked || excuseBusyCode !== null}
-          onClick={() => void handleToggleExcuse(s.studentCode, !isExcused)}
-        >
-          {isBusyExcuse ? 'Đang lưu…' : isExcused ? 'Hủy nghỉ phép' : 'Nghỉ phép'}
-        </button>,
-      ];
-    });
+          value={
+            s.checkInStatus === 'ON_TIME'
+              ? 'ACTIVE'
+              : s.checkInStatus === 'LATE'
+                ? 'PENDING'
+                : 'REVOKED'
+          }
+          label={
+            s.checkInStatus === 'ON_TIME'
+              ? 'Đúng giờ'
+              : s.checkInStatus === 'LATE'
+                ? `Muộn ${s.lateMinutes ?? 0}p`
+                : 'Vắng mặt'
+          }
+        />
+        <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
+          {s.checkInTime ?? 'Chưa điểm danh'}
+          {s.checkInCounter ? ` · #${s.checkInCounter}` : ''}
+        </div>
+      </div>,
+      <div key="out">
+        <Badge
+          value={
+            s.checkOutStatus === 'CHECKED_OUT'
+              ? 'ACTIVE'
+              : s.checkOutStatus === 'LEFT_EARLY'
+                ? 'PENDING'
+                : 'SUSPENDED'
+          }
+          label={
+            s.checkOutStatus === 'CHECKED_OUT'
+              ? 'Đã ra'
+              : s.checkOutStatus === 'LEFT_EARLY'
+                ? 'Về sớm'
+                : 'Chưa ra'
+          }
+        />
+        <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
+          {s.checkOutTime ?? '—'}
+          {s.checkOutCounter ? ` · #${s.checkOutCounter}` : ''}
+        </div>
+      </div>,
+      <Badge
+        key="comp"
+        value={s.completed ? 'ACTIVE' : 'SUSPENDED'}
+        label={s.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
+      />,
+    ]);
 
     return (
       <>
@@ -1310,12 +1116,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 <strong className="mono">{selectedSession.teacherUsername}</strong>
               </p>
             </div>
-            <div style={{ alignSelf: 'center' }}>
-              <span className="quiet-pill">
-                Hoàn thành buổi học: {stats.completed}/{stats.total} · Chuyên cần:{' '}
-                {stats.attendanceRate}%
-              </span>
-            </div>
           </div>
           {isSessionLocked && (
             <p className="form-error" role="status" style={{ marginTop: 12, marginBottom: 0 }}>
@@ -1326,17 +1126,12 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           )}
         </section>
 
-        <div
-          className="kpi-grid"
-          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))' }}
-        >
+        <div className="kpi-grid">
           <article className="kpi-card border-primary">
             <div className="kpi-body">
-              <span className="kpi-label text-primary">Tổng sinh viên</span>
+              <span className="kpi-label text-primary">Tổng sĩ số</span>
               <span className="kpi-value">{stats.total} sinh viên</span>
-              <span className="kpi-sub">
-                Hoàn thành + Chưa HT + Vắng = {stats.completed + incompleteCount + stats.absent}
-              </span>
+              <span className="kpi-sub">Hoàn thành buổi học: {stats.completed} SV</span>
             </div>
           </article>
           <article className="kpi-card border-success">
@@ -1344,7 +1139,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               <span className="kpi-label text-success">Đúng giờ</span>
               <span className="kpi-value">{stats.onTime} sinh viên</span>
               <span className="kpi-sub">
-                Trước {selectedSession.checkInEarlyMinutes ?? 15}p · Sau {selectedSession.lateGraceMinutes}p
+                {stats.total > 0 ? Math.round((stats.onTime / stats.total) * 100) : 0}% sĩ số ca
               </span>
             </div>
           </article>
@@ -1357,32 +1152,13 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               </span>
             </div>
           </article>
-          <article className="kpi-card border-info" style={{ borderLeftColor: '#6366f1' }}>
-            <div className="kpi-body">
-              <span className="kpi-label" style={{ color: '#6366f1' }}>Nghỉ phép</span>
-              <span className="kpi-value">{excusedCount} sinh viên</span>
-              <span className="kpi-sub">Giảng viên duyệt nghỉ phép</span>
-            </div>
-          </article>
           <article className="kpi-card border-info" style={{ borderLeftColor: '#e74a3b' }}>
             <div className="kpi-body">
               <span className="kpi-label text-danger">Vắng mặt</span>
               <span className="kpi-value">{stats.absent} sinh viên</span>
-              <span className="kpi-sub">Tổng SV chưa điểm danh</span>
-            </div>
-          </article>
-          <article className="kpi-card border-success" style={{ borderLeftColor: '#059669' }}>
-            <div className="kpi-body">
-              <span className="kpi-label" style={{ color: '#059669' }}>Hoàn thành</span>
-              <span className="kpi-value">{stats.completed} sinh viên</span>
-              <span className="kpi-sub">Đúng giờ &amp; điểm danh cuối giờ</span>
-            </div>
-          </article>
-          <article className="kpi-card border-warning" style={{ borderLeftColor: '#64748b' }}>
-            <div className="kpi-body">
-              <span className="kpi-label" style={{ color: '#64748b' }}>Chưa hoàn thành</span>
-              <span className="kpi-value">{incompleteCount} sinh viên</span>
-              <span className="kpi-sub">Muộn / Chưa ra / Nghỉ phép</span>
+              <span className="kpi-sub">
+                Chưa điểm danh đầu giờ · Về sớm: {stats.leftEarly}
+              </span>
             </div>
           </article>
         </div>
@@ -1411,21 +1187,13 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               <select
                 value={statusFilter}
                 onChange={(e) =>
-                  setStatusFilter(
-                    e.target.value as
-                      | 'ALL'
-                      | AttendanceCheckInStatus
-                      | 'COMPLETED'
-                      | 'INCOMPLETE',
-                  )
+                  setStatusFilter(e.target.value as 'ALL' | AttendanceCheckInStatus | 'COMPLETED')
                 }
               >
                 <option value="ALL">Tất cả ({stats.total})</option>
-                <option value="COMPLETED">Hoàn thành ({stats.completed})</option>
-                <option value="INCOMPLETE">Chưa hoàn thành ({incompleteCount})</option>
+                <option value="COMPLETED">Hoàn thành buổi học ({stats.completed})</option>
                 <option value="ON_TIME">Đúng giờ ({stats.onTime})</option>
                 <option value="LATE">Muộn giờ ({stats.late})</option>
-                <option value="EXCUSED">Nghỉ phép ({excusedCount})</option>
                 <option value="ABSENT">Vắng mặt ({stats.absent})</option>
               </select>
             </label>
@@ -1439,7 +1207,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               'Điểm danh đầu giờ',
               'Điểm danh cuối giờ',
               'Hoàn thành',
-              'Thao tác',
             ]}
             rows={studentRows}
             empty="Ca học chưa có sinh viên nào."
