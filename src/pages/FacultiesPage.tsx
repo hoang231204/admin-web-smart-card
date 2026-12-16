@@ -357,7 +357,7 @@ export function FacultiesPage({ currentUser }: { currentUser: AuthUser | null })
 
             <form className="student-form" onSubmit={(e) => void handleFacultySubmit(e)}>
               <label>
-                Mã khoa * (dùng để tự sinh mã SV, VD: CT → CT26000)
+                Mã khoa *
                 <input
                   required
                   maxLength={16}
@@ -564,26 +564,18 @@ export function FacultiesPage({ currentUser }: { currentUser: AuthUser | null })
           <span className="eyebrow">QUẢN LÝ KHOA · NGÀNH HỌC · LỚP</span>
           <h2 style={{ margin: '6px 0 8px', display: 'flex', alignItems: 'center', gap: 10 }}>
             {selectedFaculty.name}
-            <span className="mono att-class-chip">{selectedFaculty.code}</span>
             <Badge value={selectedFaculty.status} />
           </h2>
           <p className="muted" style={{ margin: 0 }}>
             Tổng số ngành: <strong>{selectedFaculty.majorCount}</strong> · Tổng số lớp:{' '}
-            <strong>{selectedFaculty.classCount}</strong> · Tiền tố mã sinh viên:{' '}
-            <strong className="mono">{selectedFaculty.code}26xxx</strong>
           </p>
         </section>
 
         {selectedFaculty.majors.length === 0 ? (
           <section className="panel" style={{ padding: 28, textAlign: 'center' }}>
-            <p className="muted" style={{ marginBottom: 12 }}>
+            <p className="muted" style={{ margin: 0 }}>
               Khoa này chưa có ngành học nào. Hãy thêm ngành học trước, sau đó thêm các lớp vào từng ngành.
             </p>
-            {canEdit && (
-              <button type="button" className="primary-button" onClick={openCreateMajor}>
-                + Thêm ngành học đầu tiên
-              </button>
-            )}
           </section>
         ) : (
           <div style={{ display: 'grid', gap: 16 }}>

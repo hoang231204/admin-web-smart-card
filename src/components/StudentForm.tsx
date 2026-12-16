@@ -50,15 +50,15 @@ const TEXT_FIELDS: {
   required?: boolean;
   maxLength?: number;
 }[] = [
-  { key: 'fullName', label: 'Họ và tên', required: true },
-  { key: 'dateOfBirth', label: 'Ngày sinh', type: 'date', required: true },
-  { key: 'email', label: 'Email', type: 'email' },
-  { key: 'phone', label: 'Số điện thoại', type: 'tel', maxLength: 20 },
-  { key: 'hometown', label: 'Quê quán', maxLength: 200 },
-  { key: 'permanentAddress', label: 'Nơi thường trú', maxLength: 255 },
-  { key: 'fatherName', label: 'Họ tên bố' },
-  { key: 'motherName', label: 'Họ tên mẹ' },
-];
+    { key: 'fullName', label: 'Họ và tên', required: true },
+    { key: 'dateOfBirth', label: 'Ngày sinh', type: 'date', required: true },
+    { key: 'email', label: 'Email', type: 'email' },
+    { key: 'phone', label: 'Số điện thoại', type: 'tel', maxLength: 20 },
+    { key: 'hometown', label: 'Quê quán', maxLength: 200 },
+    { key: 'permanentAddress', label: 'Nơi thường trú', maxLength: 255 },
+    { key: 'fatherName', label: 'Họ tên bố' },
+    { key: 'motherName', label: 'Họ tên mẹ' },
+  ];
 
 function estimateBase64Bytes(base64: string): number {
   const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
@@ -158,15 +158,15 @@ export function StudentForm({
     try {
       const saved = student
         ? await updateStudentApi(student.studentCode, {
-            ...fields,
-            photoBase64,
-          })
+          ...fields,
+          photoBase64,
+        })
         : await createStudentApi({
-            ...fields,
-            studentCode: undefined,
-            facultyCode: selectedFaculty?.code,
-            photoBase64,
-          });
+          ...fields,
+          studentCode: undefined,
+          facultyCode: selectedFaculty?.code,
+          photoBase64,
+        });
 
       if (!shouldIssueCard) {
         const msg = student
@@ -274,7 +274,7 @@ export function StudentForm({
             </label>
           ) : (
             <p className="form-note" style={{ marginTop: 0 }}>
-              Mã sinh viên tự động sinh theo Khoa + Niên khóa:{' '}
+              Mã sinh viên tự động tạo
               <strong className="mono">{autoStudentCodePreview}</strong>
             </p>
           )}

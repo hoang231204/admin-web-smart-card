@@ -123,6 +123,7 @@ const NAV_ITEMS: NavItem[] = [
     path: '/attendance',
     label: 'Danh sách lớp',
     group: 'attendance',
+    requiredPermission: 'attendance_view',
     icon: (p) => <AttendanceIcon {...p} />,
   },
   {

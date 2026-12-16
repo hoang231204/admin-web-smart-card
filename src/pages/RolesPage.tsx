@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type FormEvent } from 'react';
 import type { AdminRoleItem, AuthUser } from '../types/admin';
 import {
   BackendApiError,
@@ -14,6 +14,94 @@ import {
 } from '../services/api';
 import { formatDate } from '../utils/format';
 import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
+
+const PERMISSION_GROUPS: {
+  title: string;
+  items: { key: string; label: string }[];
+}[] = [
+  {
+    title: 'Quản lý Sinh viên',
+    items: [
+      { key: 'student_view', label: 'Xem danh sách & chi tiết sinh viên' },
+      { key: 'student_create', label: 'Thêm mới sinh viên' },
+      { key: 'student_edit', label: 'Sửa & khóa/mở khóa sinh viên' },
+      { key: 'student_delete', label: 'Xóa sinh viên' },
+    ],
+  },
+  {
+    title: 'Quản lý Thẻ sinh viên',
+    items: [
+      { key: 'card_view', label: 'Xem danh sách & chi tiết thẻ' },
+      { key: 'card_create', label: 'Phát hành & cấp lại thẻ' },
+      { key: 'card_edit', label: 'Khóa/mở khóa, thu hồi & đặt lại PIN thẻ' },
+      { key: 'card_delete', label: 'Xóa thẻ' },
+    ],
+  },
+  {
+    title: 'Quản lý Giảng viên',
+    items: [
+      { key: 'teacher_view', label: 'Xem danh sách giảng viên' },
+      { key: 'teacher_create', label: 'Thêm mới giảng viên' },
+      { key: 'teacher_edit', label: 'Sửa & khóa/mở khóa giảng viên' },
+      { key: 'teacher_delete', label: 'Xóa giảng viên' },
+    ],
+  },
+  {
+    title: 'Quản lý Phòng học',
+    items: [
+      { key: 'room_view', label: 'Xem danh sách phòng học' },
+      { key: 'room_create', label: 'Thêm mới phòng học' },
+      { key: 'room_edit', label: 'Sửa & khóa/mở khóa phòng học' },
+      { key: 'room_delete', label: 'Xóa phòng học' },
+    ],
+  },
+  {
+    title: 'Quản lý Khoa / Ngành / Lớp',
+    items: [
+      { key: 'faculty_view', label: 'Xem danh sách khoa, ngành, lớp' },
+      { key: 'faculty_create', label: 'Thêm mới khoa' },
+      { key: 'faculty_edit', label: 'Sửa khoa & quản lý ngành, lớp' },
+      { key: 'faculty_delete', label: 'Xóa khoa, ngành, lớp' },
+    ],
+  },
+  {
+    title: 'Quản lý Điểm danh',
+    items: [
+      { key: 'attendance_view', label: 'Xem danh sách lớp & kết quả điểm danh' },
+      { key: 'attendance_create', label: 'Tạo lớp học & ca điểm danh' },
+      { key: 'attendance_edit', label: 'Sửa, khóa lớp/ca & duyệt nghỉ phép' },
+      { key: 'attendance_delete', label: 'Xóa lớp học & ca điểm danh' },
+    ],
+  },
+  {
+    title: 'Ví, Đơn hàng & Giao dịch',
+    items: [
+      { key: 'wallet_view', label: 'Xem danh sách ví sinh viên' },
+      { key: 'wallet_topup', label: 'Nạp tiền trực tiếp vào ví' },
+      { key: 'wallet_edit', label: 'Khóa/mở khóa ví' },
+      { key: 'wallet_delete', label: 'Xóa ví' },
+      { key: 'order_view', label: 'Xem danh sách đơn hàng' },
+      { key: 'order_create', label: 'Tạo đơn hàng mới' },
+      { key: 'payment_create', label: 'Thực hiện thanh toán' },
+      { key: 'transaction_view', label: 'Xem lịch sử giao dịch' },
+      { key: 'transaction_delete', label: 'Xóa giao dịch' },
+    ],
+  },
+  {
+    title: 'Hệ thống (Audit, Tài khoản, Phân quyền)',
+    items: [
+      { key: 'apdu_log_view', label: 'Xem nhật ký Audit' },
+      { key: 'user_view', label: 'Xem danh sách tài khoản' },
+      { key: 'user_create', label: 'Tạo tài khoản quản trị' },
+      { key: 'user_edit', label: 'Sửa & khóa/mở khóa tài khoản' },
+      { key: 'user_delete', label: 'Xóa tài khoản' },
+      { key: 'role_view', label: 'Xem danh sách nhóm quyền' },
+      { key: 'role_create', label: 'Tạo nhóm quyền mới' },
+      { key: 'role_edit', label: 'Chỉnh sửa phân quyền' },
+      { key: 'role_delete', label: 'Xóa nhóm quyền' },
+    ],
+  },
+];
 
 export function RolesPage({ currentUser }: { currentUser: AuthUser | null }) {
   const canCreate = hasPermission(currentUser, 'role_create');
@@ -100,6 +188,19 @@ export function RolesPage({ currentUser }: { currentUser: AuthUser | null }) {
       const nextSet = new Set(prev[roleId] ?? []);
       if (nextSet.has(perm)) nextSet.delete(perm);
       else nextSet.add(perm);
+      return { ...prev, [roleId]: nextSet };
+    });
+  }
+
+  function toggleGroupForRole(roleId: number, perms: string[]) {
+    setPermDraft((prev) => {
+      const nextSet = new Set(prev[roleId] ?? []);
+      const allChecked = perms.every((p) => nextSet.has(p));
+      if (allChecked) {
+        perms.forEach((p) => nextSet.delete(p));
+      } else {
+        perms.forEach((p) => nextSet.add(p));
+      }
       return { ...prev, [roleId]: nextSet };
     });
   }
@@ -294,22 +395,81 @@ export function RolesPage({ currentUser }: { currentUser: AuthUser | null }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {availablePermissions.map((perm) => (
-                        <tr key={perm}>
-                          <td className="mono">{perm}</td>
-                          {roles.map((r) => (
-                            <td key={r.id} style={{ textAlign: 'center' }}>
-                              <input
-                                type="checkbox"
-                                className="row-checkbox"
-                                disabled={!canEdit}
-                                checked={permDraft[r.id]?.has(perm) ?? false}
-                                onChange={() => togglePerm(r.id, perm)}
-                              />
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
+                      {(() => {
+                        const availableSet = new Set(availablePermissions);
+                        const renderedKeys = new Set<string>();
+                        const groupsToRender = PERMISSION_GROUPS.map((g) => ({
+                          title: g.title,
+                          items: g.items.filter((it) => {
+                            if (availableSet.has(it.key)) {
+                              renderedKeys.add(it.key);
+                              return true;
+                            }
+                            return false;
+                          }),
+                        })).filter((g) => g.items.length > 0);
+
+                        const remaining = availablePermissions.filter((p) => !renderedKeys.has(p));
+                        if (remaining.length > 0) {
+                          groupsToRender.push({
+                            title: 'Quyền khác',
+                            items: remaining.map((key) => ({ key, label: key })),
+                          });
+                        }
+
+                        return groupsToRender.map((group) => {
+                          const groupKeys = group.items.map((it) => it.key);
+                          return (
+                            <Fragment key={group.title}>
+                              <tr style={{ background: '#f1f5f9' }}>
+                                <td style={{ fontWeight: 700, color: '#1e293b' }}>
+                                  {group.title}
+                                </td>
+                                {roles.map((r) => {
+                                  const allChecked = groupKeys.every((k) =>
+                                    permDraft[r.id]?.has(k),
+                                  );
+                                  return (
+                                    <td key={r.id} style={{ textAlign: 'center' }}>
+                                      <input
+                                        type="checkbox"
+                                        className="row-checkbox"
+                                        title={`Chọn tất cả nhóm ${group.title} cho ${r.title}`}
+                                        disabled={!canEdit}
+                                        checked={allChecked}
+                                        onChange={() => toggleGroupForRole(r.id, groupKeys)}
+                                      />
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                              {group.items.map((item) => (
+                                <tr key={item.key}>
+                                  <td style={{ paddingLeft: 24 }}>
+                                    <div style={{ fontWeight: 500, color: '#1e293b' }}>
+                                      {item.label}
+                                    </div>
+                                    <div className="mono muted" style={{ fontSize: 11.5 }}>
+                                      {item.key}
+                                    </div>
+                                  </td>
+                                  {roles.map((r) => (
+                                    <td key={r.id} style={{ textAlign: 'center' }}>
+                                      <input
+                                        type="checkbox"
+                                        className="row-checkbox"
+                                        disabled={!canEdit}
+                                        checked={permDraft[r.id]?.has(item.key) ?? false}
+                                        onChange={() => togglePerm(r.id, item.key)}
+                                      />
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </Fragment>
+                          );
+                        });
+                      })()}
                     </tbody>
                   </table>
                 </div>
