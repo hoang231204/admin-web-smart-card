@@ -21,21 +21,57 @@
   gap: 12px;
 }
 
-.border-primary { border-left-color: var(--sb-primary); }
-.border-success { border-left-color: var(--sb-success); }
-.border-info { border-left-color: var(--sb-info); }
-.border-warning { border-left-color: var(--sb-warning); }
+.border-primary {
+  border-left-color: var(--sb-primary);
+}
 
-.text-primary { color: var(--sb-primary); }
-.text-success { color: var(--sb-success); }
-.text-info { color: var(--sb-info); }
-.text-warning { color: var(--sb-warning); }
-.text-danger { color: var(--sb-danger); }
+.border-success {
+  border-left-color: var(--sb-success);
+}
 
-.bg-primary { background: var(--sb-primary); }
-.bg-success { background: var(--sb-success); }
-.bg-info { background: var(--sb-info); }
-.bg-warning { background: var(--sb-warning); }
+.border-info {
+  border-left-color: var(--sb-info);
+}
+
+.border-warning {
+  border-left-color: var(--sb-warning);
+}
+
+.text-primary {
+  color: var(--sb-primary);
+}
+
+.text-success {
+  color: var(--sb-success);
+}
+
+.text-info {
+  color: var(--sb-info);
+}
+
+.text-warning {
+  color: var(--sb-warning);
+}
+
+.text-danger {
+  color: var(--sb-danger);
+}
+
+.bg-primary {
+  background: var(--sb-primary);
+}
+
+.bg-success {
+  background: var(--sb-success);
+}
+
+.bg-info {
+  background: var(--sb-info);
+}
+
+.bg-warning {
+  background: var(--sb-warning);
+}
 
 .kpi-body {
   min-width: 0;
@@ -445,6 +481,7 @@
     opacity: 0;
     transform: translateX(24px);
   }
+
   to {
     opacity: 1;
     transform: translateX(0);
@@ -609,7 +646,7 @@
   font-size: 12px;
 }
 
-.activity-row > span {
+.activity-row>span {
   font-weight: 800;
   white-space: nowrap;
 }
@@ -633,26 +670,26 @@
   padding-top: 0;
 }
 
-.recent-tx-row > div:first-child {
+.recent-tx-row>div:first-child {
   min-width: 0;
   flex: 1;
 }
 
-.recent-tx-row > div:first-child strong {
+.recent-tx-row>div:first-child strong {
   display: block;
   color: var(--sb-text-dark);
   font-size: 13.5px;
   font-weight: 700;
 }
 
-.recent-tx-row > div:first-child small {
+.recent-tx-row>div:first-child small {
   display: block;
   margin-top: 3px;
   font-size: 12px;
   color: var(--sb-muted);
 }
 
-.recent-tx-row > strong {
+.recent-tx-row>strong {
   font-weight: 800;
   white-space: nowrap;
   flex-shrink: 0;
@@ -679,7 +716,7 @@
   flex-shrink: 0;
 }
 
-.service-row > div:nth-child(2) {
+.service-row>div:nth-child(2) {
   min-width: 0;
   flex: 1;
 }
@@ -1004,7 +1041,7 @@
   color: var(--sb-muted);
 }
 
-.pager > div {
+.pager>div {
   display: flex;
   gap: 8px;
 }
@@ -1032,6 +1069,7 @@
     opacity: 0;
     transform: translateY(8px) scale(0.98);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -1517,12 +1555,14 @@
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
   .charts-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 900px) {
+
   .bottom-grid,
   .info-grid {
     grid-template-columns: 1fr;
@@ -1533,45 +1573,231 @@
   .app-shell {
     display: block;
   }
+
   .sidebar {
     width: 100% !important;
     padding: 8px 12px 12px;
   }
+
   .brand {
     height: auto;
     justify-content: flex-start;
     padding: 6px 4px;
   }
+
   .sidebar-divider,
   .side-caption,
   .sidebar-toggle,
   .side-card {
     display: none !important;
   }
+
   .nav-list {
     flex-direction: row;
     overflow-x: auto;
     gap: 6px;
   }
+
   .nav-item {
     white-space: nowrap;
     padding: 8px 10px !important;
   }
+
   .topbar {
     padding: 0 14px;
   }
+
   .topbar-user-name,
   .topbar-divider {
     display: none;
   }
+
   .content {
     padding: 18px 14px;
   }
+
   .kpi-grid {
     grid-template-columns: 1fr;
   }
+
   .heading-row {
     flex-direction: column;
     align-items: flex-start;
   }
+}
+
+/* =========================================
+   ATTENDANCE SESSION TABLE POLISH
+   ========================================= */
+.att-table-wrap .data-table td {
+  vertical-align: middle;
+  padding: 13px 14px;
+}
+
+.att-table-wrap .data-table th:nth-child(1),
+.att-table-wrap .data-table td:nth-child(1) {
+  width: 56px;
+  text-align: center;
+}
+
+.att-table-wrap .data-table th:nth-child(5),
+.att-table-wrap .data-table td:nth-child(5),
+.att-table-wrap .data-table th:nth-child(6),
+.att-table-wrap .data-table td:nth-child(6),
+.att-table-wrap .data-table th:nth-child(7),
+.att-table-wrap .data-table td:nth-child(7),
+.att-table-wrap .data-table th:nth-child(8),
+.att-table-wrap .data-table td:nth-child(8) {
+  text-align: center;
+}
+
+.att-table-wrap .data-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.att-table-wrap .data-table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+.att-code {
+  font-weight: 700;
+  font-size: 13px;
+  color: #334155;
+  letter-spacing: 0.01em;
+}
+
+.att-student-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.att-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #e0e7ff, #dbeafe);
+  color: #3730a3;
+  font-weight: 700;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.att-student-name {
+  font-weight: 600;
+  color: #1e293b;
+  line-height: 1.3;
+}
+
+.att-class-chip {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.att-check-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 96px;
+}
+
+.att-time {
+  font-size: 12px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.att-dash {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.att-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.att-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.att-status-completed {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.att-status-incomplete {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.att-status-absent {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.att-status-excused {
+  background: #eef2ff;
+  color: #4f46e5;
+}
+
+.att-excuse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.att-excuse-btn.is-grant {
+  background: #eef2ff;
+  color: #4f46e5;
+  border-color: #c7d2fe;
+}
+
+.att-excuse-btn.is-grant:hover:not(:disabled) {
+  background: #e0e7ff;
+  border-color: #a5b4fc;
+}
+
+.att-excuse-btn.is-revoke {
+  background: #f8fafc;
+  color: #475569;
+  border-color: #cbd5e1;
+}
+
+.att-excuse-btn.is-revoke:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.att-excuse-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

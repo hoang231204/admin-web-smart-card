@@ -154,7 +154,14 @@ function exportSessionReport(session: AttendanceSessionDetail) {
           : s.checkOutStatus === 'LEFT_EARLY'
             ? 'Về sớm'
             : 'Chưa ra',
-    HoanThanhBuoiHoc: s.completed ? 'Có (true)' : 'Chưa (false)',
+    TrangThai:
+      s.checkInStatus === 'EXCUSED'
+        ? 'Nghỉ phép'
+        : s.checkInStatus === 'ABSENT'
+          ? 'Vắng mặt'
+          : s.completed
+            ? 'Hoàn thành'
+            : 'Chưa hoàn thành',
   }));
   const worksheet = XLSX.utils.json_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
@@ -202,6 +209,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [statusFilter, setStatusFilter] = useState<
     'ALL' | AttendanceCheckInStatus | 'COMPLETED' | 'INCOMPLETE'
   >('ALL');
+  const [studentPage, setStudentPage] = useState(1);
   const [excuseBusyCode, setExcuseBusyCode] = useState<string | null>(null);
 
   // Reference data: Teachers & Rooms for dropdown selects
@@ -1150,85 +1158,101 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
       return true;
     });
 
-    const studentRows = filteredStudents.map((s) => {
+    const studentPerPage = 10;
+    const studentTotalPages = Math.max(1, Math.ceil(filteredStudents.length / studentPerPage));
+    const safeStudentPage = Math.min(studentPage, studentTotalPages);
+    const pagedStudents = filteredStudents.slice(
+      (safeStudentPage - 1) * studentPerPage,
+      safeStudentPage * studentPerPage,
+    );
+
+    const studentRows = pagedStudents.map((s, idx) => {
+      const stt = (safeStudentPage - 1) * studentPerPage + idx + 1;
       const isExcused = s.checkInStatus === 'EXCUSED';
       const isBusyExcuse = excuseBusyCode === s.studentCode;
+      const initial = (s.fullName.trim().split(/\s+/).pop()?.[0] ?? s.fullName[0] ?? 'S').toUpperCase();
+      const statusMeta = isExcused
+        ? { cls: 'att-status-excused', label: 'Nghỉ phép' }
+        : s.checkInStatus === 'ABSENT'
+          ? { cls: 'att-status-absent', label: 'Vắng mặt' }
+          : s.completed
+            ? { cls: 'att-status-completed', label: 'Hoàn thành' }
+            : { cls: 'att-status-incomplete', label: 'Chưa hoàn thành' };
+
       return [
-        <span key="code" className="mono">
+        <span key="stt" className="muted mono">
+          {stt}
+        </span>,
+        <span key="code" className="mono att-code">
           {s.studentCode}
         </span>,
-        <div key="name">
-          <strong>{s.fullName}</strong>
-          {s.className ? (
-            <div className="muted" style={{ fontSize: 12 }}>
-              {s.className}
-            </div>
-          ) : null}
+        <div key="name" className="att-student-cell">
+          <span className="att-avatar" aria-hidden="true">
+            {initial}
+          </span>
+          <div className="att-student-name">{s.fullName}</div>
         </div>,
-        <span key="card" className="mono">
-          {s.cardNumber || '—'}
+        s.className ? (
+          <span key="class" className="att-class-chip">
+            {s.className}
+          </span>
+        ) : (
+          <span key="class" className="att-dash">
+            —
+          </span>
+        ),
+        <div key="in" className="att-check-cell">
+          {s.checkInStatus === 'ABSENT' ? (
+            <span className="att-dash">—</span>
+          ) : isExcused ? (
+            <>
+              <span className="att-status-pill att-status-excused">
+                <span className="att-status-dot" />
+                Nghỉ phép
+              </span>
+              <span className="att-time">Đã xin phép</span>
+            </>
+          ) : (
+            <>
+              <Badge
+                value={s.checkInStatus === 'ON_TIME' ? 'ACTIVE' : 'PENDING'}
+                label={
+                  s.checkInStatus === 'ON_TIME' ? 'Đúng giờ' : `Muộn ${s.lateMinutes ?? 0}p`
+                }
+              />
+              <span className="att-time mono">{s.checkInTime ?? '—'}</span>
+            </>
+          )}
+        </div>,
+        <div key="out" className="att-check-cell">
+          {!isExcused && s.checkOutStatus === 'NOT_CHECKED_OUT' ? (
+            <span className="att-dash">—</span>
+          ) : s.checkOutStatus === 'EXCUSED' || isExcused ? (
+            <>
+              <span className="att-status-pill att-status-excused">
+                <span className="att-status-dot" />
+                Nghỉ phép
+              </span>
+              <span className="att-time">Đã xin phép</span>
+            </>
+          ) : (
+            <>
+              <Badge
+                value={s.checkOutStatus === 'CHECKED_OUT' ? 'ACTIVE' : 'PENDING'}
+                label={s.checkOutStatus === 'CHECKED_OUT' ? 'Đã ra' : 'Về sớm'}
+              />
+              <span className="att-time mono">{s.checkOutTime ?? '—'}</span>
+            </>
+          )}
+        </div>,
+        <span key="comp" className={`att-status-pill ${statusMeta.cls}`}>
+          <span className="att-status-dot" />
+          {statusMeta.label}
         </span>,
-        <div key="in">
-          <Badge
-            value={
-              isExcused
-                ? 'PENDING'
-                : s.checkInStatus === 'ON_TIME'
-                  ? 'ACTIVE'
-                  : s.checkInStatus === 'LATE'
-                    ? 'PENDING'
-                    : 'REVOKED'
-            }
-            label={
-              isExcused
-                ? 'Nghỉ phép'
-                : s.checkInStatus === 'ON_TIME'
-                  ? 'Đúng giờ'
-                  : s.checkInStatus === 'LATE'
-                    ? `Muộn ${s.lateMinutes ?? 0}p`
-                    : 'Vắng mặt'
-            }
-          />
-          <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
-            {isExcused ? 'Đã xin phép' : (s.checkInTime ?? 'Chưa điểm danh')}
-            {!isExcused && s.checkInCounter ? ` · #${s.checkInCounter}` : ''}
-          </div>
-        </div>,
-        <div key="out">
-          <Badge
-            value={
-              s.checkOutStatus === 'EXCUSED' || isExcused
-                ? 'PENDING'
-                : s.checkOutStatus === 'CHECKED_OUT'
-                  ? 'ACTIVE'
-                  : s.checkOutStatus === 'LEFT_EARLY'
-                    ? 'PENDING'
-                    : 'SUSPENDED'
-            }
-            label={
-              s.checkOutStatus === 'EXCUSED' || isExcused
-                ? 'Nghỉ phép'
-                : s.checkOutStatus === 'CHECKED_OUT'
-                  ? 'Đã ra'
-                  : s.checkOutStatus === 'LEFT_EARLY'
-                    ? 'Về sớm'
-                    : 'Chưa ra'
-            }
-          />
-          <div className="muted mono" style={{ fontSize: 12, marginTop: 4 }}>
-            {isExcused ? 'Đã xin phép' : (s.checkOutTime ?? '—')}
-            {!isExcused && s.checkOutCounter ? ` · #${s.checkOutCounter}` : ''}
-          </div>
-        </div>,
-        <Badge
-          key="comp"
-          value={isExcused ? 'PENDING' : s.completed ? 'ACTIVE' : 'SUSPENDED'}
-          label={isExcused ? 'Nghỉ phép' : s.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
-        />,
         <button
           key="excuse-btn"
           type="button"
-          className={isExcused ? 'act-btn act-edit' : 'act-btn act-create'}
+          className={`att-excuse-btn ${isExcused ? 'is-revoke' : 'is-grant'}`}
           disabled={isSessionLocked || excuseBusyCode !== null}
           onClick={() => void handleToggleExcuse(s.studentCode, !isExcused)}
         >
@@ -1256,6 +1280,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               setSelectedSessionId(null);
               setStudentSearch('');
               setStatusFilter('ALL');
+              setStudentPage(1);
             }}
           >
             ← Quay lại lớp {selectedSession.classroomName}
@@ -1419,23 +1444,27 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               Tìm sinh viên
               <input
                 value={studentSearch}
-                onChange={(e) => setStudentSearch(e.target.value)}
-                placeholder="Mã SV, họ tên, số thẻ…"
+                onChange={(e) => {
+                  setStudentSearch(e.target.value);
+                  setStudentPage(1);
+                }}
+                placeholder="Mã SV, họ tên, lớp…"
               />
             </label>
             <label className="filter-label">
               Lọc trạng thái
               <select
                 value={statusFilter}
-                onChange={(e) =>
+                onChange={(e) => {
                   setStatusFilter(
                     e.target.value as
-                      | 'ALL'
-                      | AttendanceCheckInStatus
-                      | 'COMPLETED'
-                      | 'INCOMPLETE',
-                  )
-                }
+                    | 'ALL'
+                    | AttendanceCheckInStatus
+                    | 'COMPLETED'
+                    | 'INCOMPLETE',
+                  );
+                  setStudentPage(1);
+                }}
               >
                 <option value="ALL">Tất cả ({stats.total})</option>
                 <option value="COMPLETED">Hoàn thành ({stats.completed})</option>
@@ -1448,18 +1477,27 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             </label>
           </div>
 
-          <DataTable
-            headings={[
-              'Mã SV',
-              'Họ và tên',
-              'Số thẻ',
-              'Điểm danh đầu giờ',
-              'Điểm danh cuối giờ',
-              'Hoàn thành',
-              'Thao tác',
-            ]}
-            rows={studentRows}
-            empty="Ca học chưa có sinh viên nào."
+          <div className="att-table-wrap">
+            <DataTable
+              headings={[
+                'STT',
+                'Mã SV',
+                'Họ và tên',
+                'Lớp',
+                'Điểm danh đầu giờ',
+                'Điểm danh cuối giờ',
+                'Trạng thái',
+                'Thao tác',
+              ]}
+              rows={studentRows}
+              empty="Ca học chưa có sinh viên nào."
+            />
+          </div>
+          <Pager
+            page={safeStudentPage}
+            pages={studentTotalPages}
+            total={filteredStudents.length}
+            onPage={setStudentPage}
           />
         </section>
 

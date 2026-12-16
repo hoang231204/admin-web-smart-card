@@ -21,8 +21,9 @@ import {
 } from './services/api';
 import {
   formatDate,
+  formatDateTime,
   formatMoney,
-  getAuditSeverity,
+  getAuditActionLabel,
   getStatusLabel,
 } from './utils/format';
 import { queryRows } from './utils/query';
@@ -881,32 +882,20 @@ export default function App() {
         page,
         size,
         text: (item) =>
-          `${item.actorUserId} ${item.action} ${item.description} ${studentsById.get(item.studentId)?.studentCode ?? ''}`,
+          `${item.actorUserId} ${getAuditActionLabel(item.action, item.description)} ${item.action}`,
         status: (item) => item.result ?? 'SUCCESS',
         compare: sort === 'newest' ? (a, b) => b.createdAt.localeCompare(a.createdAt) : undefined,
       });
       count = result.total;
       rowKeys = result.items.map((item) => item.id);
-      headings = ['Thời gian', 'Tài khoản', 'Thao tác', 'Kết quả', 'Mức độ', 'Mô tả', 'Chi tiết'];
+      headings = ['Thời gian', 'Tài khoản', 'Thao tác', 'Kết quả'];
       rows = result.items.map((item) => [
-        formatDate(item.createdAt),
+        formatDateTime(item.createdAt),
         <span className="mono" key="actor">
           {item.actorUserId}
         </span>,
-        <span className="mono" key="act-name">
-          {item.action}
-        </span>,
+        <strong key="act-name">{getAuditActionLabel(item.action, item.description)}</strong>,
         <Badge key="res" value={item.result ?? 'SUCCESS'} />,
-        <Badge key="sev" value={item.severity ?? getAuditSeverity(item.action)} />,
-        item.description,
-        <RowActions
-          key="act"
-          disabled={actionBusy}
-          showLock={false}
-          showEdit={false}
-          showDelete={false}
-          onDetail={() => setDetail(item.id)}
-        />,
       ]);
     }
   }

@@ -102,3 +102,145 @@ export function getRecommendedAction(action: string): string {
       return 'Không cần hành động bổ sung; sự kiện đã được lưu nhật ký kiểm toán.';
   }
 }
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  ADMIN_LOGIN: 'Đăng nhập',
+  LOGIN: 'Đăng nhập',
+  PASSWORD_CHANGED: 'Đổi mật khẩu',
+  ADMIN_STUDENT_CREATE: 'Thêm sinh viên',
+  ADMIN_STUDENT_UPDATE: 'Cập nhật sinh viên',
+  ADMIN_STUDENT_STATUS: 'Đổi trạng thái sinh viên',
+  ADMIN_STUDENT_DELETE: 'Xóa sinh viên',
+  ADMIN_TEACHER_CREATE: 'Thêm giảng viên',
+  ADMIN_TEACHER_UPDATE: 'Cập nhật giảng viên',
+  ADMIN_TEACHER_STATUS: 'Khóa/mở khóa giảng viên',
+  ADMIN_TEACHER_DELETE: 'Xóa giảng viên',
+  ADMIN_ROOM_CREATE: 'Tạo phòng học',
+  ADMIN_ROOM_UPDATE: 'Cập nhật phòng học',
+  ADMIN_ROOM_STATUS: 'Khóa/mở khóa phòng học',
+  ADMIN_ROOM_DELETE: 'Xóa phòng học',
+  ADMIN_CARD_ISSUE: 'Phát hành thẻ',
+  ADMIN_CARD_RETRY_PROVISION: 'Thử lại phát hành thẻ',
+  ADMIN_CARD_REISSUE: 'Cấp lại thẻ',
+  ADMIN_CARD_STATUS: 'Đổi trạng thái thẻ',
+  ADMIN_CARD_SCAN: 'Quét thẻ',
+  ADMIN_CARD_RESET: 'Reset thẻ',
+  ADMIN_CARD_SESSION_CLOSE: 'Hủy phiên thẻ',
+  ADMIN_CARD_VERIFY_PIN: 'Xác thực PIN thẻ',
+  ADMIN_CARD_CHANGE_PIN: 'Đổi PIN thẻ',
+  ADMIN_CARD_RESET_PIN: 'Đặt lại PIN thẻ',
+  ADMIN_CARD_PROFILE_UPDATE: 'Cập nhật hồ sơ thẻ',
+  ADMIN_CARD_PHOTO_UPDATE: 'Cập nhật ảnh thẻ',
+  ADMIN_CARD_PHOTO_DELETE: 'Xóa ảnh thẻ',
+  ADMIN_CARD_DELETE: 'Xóa thẻ',
+  CARD_ISSUED: 'Phát hành thẻ',
+  CARD_SUSPENDED: 'Tạm dừng thẻ',
+  CARD_BLOCKED: 'Khóa thẻ',
+  CARD_REACTIVATED: 'Mở khóa thẻ',
+  CARD_TERMINATED: 'Thu hồi thẻ',
+  CARD_REISSUED: 'Cấp lại thẻ',
+  CARD_PIN_RESET: 'Đặt lại PIN thẻ',
+  ADMIN_WALLET_TOP_UP: 'Nạp tiền vào ví',
+  ADMIN_WALLET_STATUS: 'Khóa/mở khóa ví',
+  ADMIN_WALLET_DELETE: 'Xóa ví',
+  ADMIN_ORDER_CREATE: 'Tạo đơn hàng',
+  ADMIN_PAYMENT_INITIATE: 'Khởi tạo thanh toán',
+  ADMIN_PAYMENT_CONFIRM: 'Xác nhận thanh toán',
+  ADMIN_USER_CREATE: 'Tạo tài khoản',
+  ADMIN_USER_UPDATE: 'Cập nhật tài khoản',
+  ADMIN_USER_STATUS: 'Khóa/mở khóa tài khoản',
+  ADMIN_USER_DELETE: 'Xóa tài khoản',
+  ADMIN_ROLE_CREATE: 'Tạo nhóm quyền',
+  ADMIN_ROLE_UPDATE: 'Cập nhật nhóm quyền',
+  ADMIN_ROLE_PERMISSIONS: 'Cập nhật phân quyền',
+  ADMIN_ROLE_DELETE: 'Xóa nhóm quyền',
+  ADMIN_TRANSACTION_DELETE: 'Xóa giao dịch',
+  TEACHER_CLASS_CREATE: 'Tạo lớp học',
+  TEACHER_CLASS_UPDATE: 'Cập nhật lớp học',
+  TEACHER_CLASS_STATUS: 'Khóa/mở khóa lớp học',
+  TEACHER_CLASS_IMPORT: 'Import sinh viên vào lớp',
+  TEACHER_CLASS_DELETE: 'Xóa lớp học',
+  TEACHER_SESSION_CREATE: 'Tạo ca học',
+  TEACHER_SESSION_UPDATE: 'Cập nhật ca học',
+  TEACHER_SESSION_STATUS: 'Khóa/mở khóa ca học',
+  TEACHER_SESSION_DELETE: 'Xóa ca học',
+  TEACHER_ATTENDANCE_TAP: 'Điểm danh quẹt thẻ',
+  TEACHER_ATTENDANCE_EXCUSE: 'Cập nhật nghỉ phép',
+};
+
+export function getAuditActionLabel(action: string, description = ''): string {
+  if (AUDIT_ACTION_LABELS[action]) {
+    return AUDIT_ACTION_LABELS[action];
+  }
+
+  // Fallback for legacy ADMIN_POST / ADMIN_PUT / ADMIN_PATCH / ADMIN_DELETE records
+  const match = description.match(/(POST|PUT|PATCH|DELETE)\s+(\/[^\s")]+)/i);
+  if (match) {
+    const method = match[1].toUpperCase();
+    const path = match[2].replace(/^\/api\/v1\/admin|^\/admin/, '').toLowerCase();
+
+    if (path.includes('/login')) return 'Đăng nhập';
+    if (path.includes('/rooms')) {
+      if (path.endsWith('/status')) return 'Khóa/mở khóa phòng học';
+      if (method === 'POST') return 'Tạo phòng học';
+      if (method === 'DELETE') return 'Xóa phòng học';
+      return 'Cập nhật phòng học';
+    }
+    if (path.includes('/teachers')) {
+      if (path.endsWith('/status')) return 'Khóa/mở khóa giảng viên';
+      if (method === 'POST') return 'Thêm giảng viên';
+      if (method === 'DELETE') return 'Xóa giảng viên';
+      return 'Cập nhật giảng viên';
+    }
+    if (path.includes('/excuse')) return 'Cập nhật nghỉ phép';
+    if (path.includes('/tap')) return 'Điểm danh quẹt thẻ';
+    if (path.includes('/sessions')) {
+      if (path.endsWith('/status')) return 'Khóa/mở khóa ca học';
+      if (method === 'POST') return 'Tạo ca học';
+      if (method === 'DELETE') return 'Xóa ca học';
+      return 'Cập nhật ca học';
+    }
+    if (path.includes('/classrooms')) {
+      if (path.includes('/import')) return 'Import sinh viên vào lớp';
+      if (path.endsWith('/status')) return 'Khóa/mở khóa lớp học';
+      if (method === 'POST') return 'Tạo lớp học';
+      if (method === 'DELETE') return 'Xóa lớp học';
+      return 'Cập nhật lớp học';
+    }
+    if (path.includes('/students')) {
+      if (path.endsWith('/status')) return 'Khóa/mở khóa sinh viên';
+      if (method === 'POST') return 'Thêm sinh viên';
+      if (method === 'DELETE') return 'Xóa sinh viên';
+      return 'Cập nhật sinh viên';
+    }
+    if (path.includes('/cards')) {
+      if (path.includes('/issue')) return 'Phát hành thẻ';
+      if (path.includes('/reissue')) return 'Cấp lại thẻ';
+      if (path.includes('/reset-pin')) return 'Đặt lại PIN thẻ';
+      if (path.endsWith('/status')) return 'Đổi trạng thái thẻ';
+      if (method === 'DELETE') return 'Xóa thẻ';
+      return 'Cập nhật thẻ';
+    }
+    if (path.includes('/wallets')) {
+      if (path.includes('/top-up')) return 'Nạp tiền vào ví';
+      if (path.endsWith('/status')) return 'Khóa/mở khóa ví';
+      if (method === 'DELETE') return 'Xóa ví';
+      return 'Cập nhật ví';
+    }
+    if (path.includes('/orders')) return 'Tạo đơn hàng';
+    if (path.includes('/roles')) {
+      if (path.includes('/permissions')) return 'Cập nhật phân quyền';
+      if (method === 'POST' || path.includes('/create')) return 'Tạo nhóm quyền';
+      if (method === 'DELETE' || path.includes('/delete')) return 'Xóa nhóm quyền';
+      return 'Cập nhật nhóm quyền';
+    }
+    if (path.includes('/users')) {
+      if (path.endsWith('/status')) return 'Khóa/mở khóa tài khoản';
+      if (method === 'POST') return 'Tạo tài khoản';
+      if (method === 'DELETE') return 'Xóa tài khoản';
+      return 'Cập nhật tài khoản';
+    }
+  }
+
+  return action;
+}
