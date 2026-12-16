@@ -8,6 +8,7 @@ export type AdminSection =
   | 'cards'
   | 'teachers'
   | 'rooms'
+  | 'faculties'
   | 'attendance'
   | 'wallets'
   | 'orders'
@@ -209,6 +210,35 @@ export interface RoomItem {
   capacity: number;
   status: 'ACTIVE' | 'LOCKED';
   classroomCount: number;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface StudentClassItem {
+  id: number;
+  majorId: number;
+  name: string;
+  status: 'ACTIVE' | 'LOCKED';
+  createdAt: string;
+}
+
+export interface MajorItem {
+  id: number;
+  facultyId: number;
+  name: string;
+  status: 'ACTIVE' | 'LOCKED';
+  classes: StudentClassItem[];
+  createdAt: string;
+}
+
+export interface FacultyItem {
+  id: number;
+  code: string;
+  name: string;
+  status: 'ACTIVE' | 'LOCKED';
+  majors: MajorItem[];
+  majorCount: number;
+  classCount: number;
   createdAt: string;
   updatedAt?: string;
 }

@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { AuthUser, TeacherItem } from '../types/admin';
+import type { AuthUser, FacultyItem, TeacherItem } from '../types/admin';
 import {
   ACTION_FAILED_MESSAGE,
   BackendApiError,
   createTeacherApi,
   deleteTeacherApi,
   hasPermission,
+  listFacultiesApi,
   listTeachersApi,
   notifyApiError,
   notifyApiSuccess,
@@ -29,6 +30,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
   const canDelete = hasPermission(currentUser, 'teacher_delete');
 
   const [teachers, setTeachers] = useState<TeacherItem[]>([]);
+  const [facultiesList, setFacultiesList] = useState<FacultyItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -60,10 +62,14 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    listTeachersApi({}, controller.signal)
-      .then((list) => {
+    Promise.all([
+      listTeachersApi({}, controller.signal),
+      listFacultiesApi({ status: 'ACTIVE' }, controller.signal).catch(() => [] as FacultyItem[]),
+    ])
+      .then(([list, fList]) => {
         if (!controller.signal.aborted) {
           setTeachers(list);
+          setFacultiesList(fList);
         }
       })
       .catch((err: unknown) => {
@@ -109,10 +115,6 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
     event.preventDefault();
     if (saving) return;
 
-    if (!teacherCode.trim()) {
-      setFormError('Vui lòng nhập mã giảng viên.');
-      return;
-    }
     if (!fullName.trim()) {
       setFormError('Vui lòng nhập họ tên giảng viên.');
       return;
@@ -131,14 +133,13 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
         });
         notifyApiSuccess(`Đã cập nhật giảng viên ${fullName.trim()}.`);
       } else {
-        await createTeacherApi({
-          teacherCode: teacherCode.trim().toUpperCase(),
+        const created = await createTeacherApi({
           fullName: fullName.trim(),
           email: email.trim() || null,
           phone: phone.trim() || null,
           department: department.trim() || null,
         });
-        notifyApiSuccess(`Đã thêm giảng viên ${fullName.trim()} (${teacherCode.trim().toUpperCase()}).`);
+        notifyApiSuccess(`Đã thêm giảng viên ${created.fullName} (${created.teacherCode}).`);
       }
       setFormOpen(false);
       setReloadKey((k) => k + 1);
@@ -499,16 +500,20 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
             <h2>{editing ? editing.fullName : 'Thêm giảng viên mới'}</h2>
 
             <form className="student-form" onSubmit={(e) => void handleSubmit(e)}>
-              <label>
-                Mã giảng viên *
-                <input
-                  required
-                  maxLength={32}
-                  value={teacherCode}
-                  onChange={(e) => setTeacherCode(e.target.value)}
-                  placeholder="VD: GV001"
-                />
-              </label>
+              {editing ? (
+                <label>
+                  Mã giảng viên
+                  <input value={teacherCode} readOnly />
+                </label>
+              ) : (
+                <p className="form-note" style={{ marginTop: 0 }}>
+                  Mã giảng viên sẽ được tự động sinh tăng dần (VD:{' '}
+                  <strong className="mono">
+                    GV{String(new Date().getFullYear()).slice(-2)}000
+                  </strong>
+                  ).
+                </p>
+              )}
               <label>
                 Họ và tên *
                 <input
@@ -541,12 +546,29 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
               </label>
               <label>
                 Khoa
-                <input
-                  maxLength={128}
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="VD: Khoa Công nghệ thông tin"
-                />
+                {facultiesList.length > 0 ? (
+                  <select
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                  >
+                    <option value="">-- Chọn khoa --</option>
+                    {department && !facultiesList.some((f) => f.name === department) && (
+                      <option value={department}>{department}</option>
+                    )}
+                    {facultiesList.map((f) => (
+                      <option key={f.id} value={f.name}>
+                        {f.name} ({f.code})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    maxLength={128}
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    placeholder="VD: Công nghệ thông tin"
+                  />
+                )}
               </label>
 
               {formError && (

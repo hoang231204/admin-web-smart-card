@@ -52,6 +52,7 @@ import { RowActions } from './components/RowActions';
 import { StudentForm } from './components/StudentForm';
 import { AccountsPage } from './pages/AccountsPage';
 import { AttendancePage } from './pages/AttendancePage';
+import { FacultiesPage } from './pages/FacultiesPage';
 import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
@@ -108,6 +109,14 @@ const NAV_ITEMS: NavItem[] = [
     group: 'manage',
     requiredPermission: 'room_view',
     icon: (p) => <DashboardIcon {...p} />,
+  },
+  {
+    id: 'faculties',
+    path: '/faculties',
+    label: 'Khoa',
+    group: 'manage',
+    requiredPermission: 'faculty_view',
+    icon: (p) => <ShieldIcon {...p} />,
   },
   {
     id: 'attendance',
@@ -1055,6 +1064,8 @@ export default function App() {
             <TeachersPage currentUser={authUser} />
           ) : data && section === 'rooms' ? (
             <RoomsPage currentUser={authUser} />
+          ) : data && section === 'faculties' ? (
+            <FacultiesPage currentUser={authUser} />
           ) : data && section === 'attendance' ? (
             <AttendancePage key={attendanceResetKey} currentUser={authUser} />
           ) : data && section === 'orders' ? (

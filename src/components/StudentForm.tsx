@@ -1,8 +1,9 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
-import type { Card, Student } from '../types/admin';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import type { Card, FacultyItem, Student } from '../types/admin';
 import {
   createStudentApi,
   issueCardApi,
+  listFacultiesApi,
   notifyApiError,
   notifyApiSuccess,
   updateStudentApi,
@@ -42,27 +43,22 @@ const initial: Fields = {
   academicYear: '2026-2030',
 };
 
-const labels: Record<keyof Fields, string> = {
-  studentCode: 'Mã sinh viên',
-  fullName: 'Họ và tên',
-  dateOfBirth: 'Ngày sinh',
-  email: 'Email',
-  phone: 'Số điện thoại',
-  hometown: 'Quê quán',
-  permanentAddress: 'Nơi thường trú',
-  fatherName: 'Họ tên bố',
-  motherName: 'Họ tên mẹ',
-  faculty: 'Khoa',
-  major: 'Ngành',
-  className: 'Lớp',
-  academicYear: 'Niên khóa',
-};
-
-const maxLengths: Partial<Record<keyof Fields, number>> = {
-  phone: 20,
-  hometown: 200,
-  permanentAddress: 255,
-};
+const TEXT_FIELDS: {
+  key: keyof Fields;
+  label: string;
+  type?: string;
+  required?: boolean;
+  maxLength?: number;
+}[] = [
+  { key: 'fullName', label: 'Họ và tên', required: true },
+  { key: 'dateOfBirth', label: 'Ngày sinh', type: 'date', required: true },
+  { key: 'email', label: 'Email', type: 'email' },
+  { key: 'phone', label: 'Số điện thoại', type: 'tel', maxLength: 20 },
+  { key: 'hometown', label: 'Quê quán', maxLength: 200 },
+  { key: 'permanentAddress', label: 'Nơi thường trú', maxLength: 255 },
+  { key: 'fatherName', label: 'Họ tên bố' },
+  { key: 'motherName', label: 'Họ tên mẹ' },
+];
 
 function estimateBase64Bytes(base64: string): number {
   const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
@@ -86,6 +82,7 @@ export function StudentForm({
       ) as Fields)
       : initial,
   );
+  const [faculties, setFaculties] = useState<FacultyItem[]>([]);
   const [photoBase64, setPhotoBase64] = useState<string | null>(student?.photoBase64 ?? null);
   const [photoBytes, setPhotoBytes] = useState<number>(() =>
     student?.photoBase64 ? estimateBase64Bytes(student.photoBase64) : 0,
@@ -94,6 +91,44 @@ export function StudentForm({
   const [issueImmediately, setIssueImmediately] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listFacultiesApi({ status: 'ACTIVE' }, controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setFaculties(list);
+        }
+      })
+      .catch(() => {
+        // ignore if faculties endpoint unavailable
+      });
+    return () => controller.abort();
+  }, []);
+
+  const selectedFaculty = useMemo(
+    () =>
+      faculties.find(
+        (f) => f.name === fields.faculty || f.code === fields.faculty.toUpperCase(),
+      ) ?? null,
+    [faculties, fields.faculty],
+  );
+
+  const majorOptions = useMemo(() => selectedFaculty?.majors ?? [], [selectedFaculty]);
+
+  const selectedMajor = useMemo(
+    () => majorOptions.find((m) => m.name === fields.major) ?? null,
+    [majorOptions, fields.major],
+  );
+
+  const classOptions = useMemo(() => selectedMajor?.classes ?? [], [selectedMajor]);
+
+  const autoStudentCodePreview = useMemo(() => {
+    const code = selectedFaculty?.code || 'SV';
+    const yearMatch = fields.academicYear.match(/\b(20\d{2})\b/);
+    const year2 = yearMatch ? yearMatch[1].slice(-2) : String(new Date().getFullYear()).slice(-2);
+    return `${code}${year2}xxx`;
+  }, [selectedFaculty, fields.academicYear]);
 
   const shouldIssueCard = !student && issueImmediately;
 
@@ -121,13 +156,17 @@ export function StudentForm({
     setSaving(true);
     setError('');
     try {
-      const payload = {
-        ...fields,
-        photoBase64,
-      };
       const saved = student
-        ? await updateStudentApi(student.studentCode, payload)
-        : await createStudentApi(payload);
+        ? await updateStudentApi(student.studentCode, {
+            ...fields,
+            photoBase64,
+          })
+        : await createStudentApi({
+            ...fields,
+            studentCode: undefined,
+            facultyCode: selectedFaculty?.code,
+            photoBase64,
+          });
 
       if (!shouldIssueCard) {
         const msg = student
@@ -170,16 +209,10 @@ export function StudentForm({
         </button>
         <span className="eyebrow">QUẢN LÝ SINH VIÊN</span>
         <h2>{student ? 'Sửa thông tin sinh viên' : 'Thêm sinh viên'}</h2>
-        {/* <p className="form-note">
-          Hồ sơ sinh viên được mã hóa AES-256-GCM; ảnh thẻ tự động nén JPEG ≤ 15 KB để ghi trực tiếp
-          xuống Java Card khi phát hành thẻ.
-        </p> */}
+
         <form onSubmit={submit} className="student-form">
           <div className="photo-upload-card">
-            <label
-              className="photo-preview-box"
-              title="Nhấn để chọn ảnh thẻ sinh viên"
-            >
+            <label className="photo-preview-box" title="Nhấn để chọn ảnh thẻ sinh viên">
               <input
                 type="file"
                 className="sr-only-input"
@@ -188,10 +221,7 @@ export function StudentForm({
                 onChange={handlePhotoChange}
               />
               {photoBase64 ? (
-                <img
-                  src={`data:image/jpeg;base64,${photoBase64}`}
-                  alt="Ảnh thẻ sinh viên"
-                />
+                <img src={`data:image/jpeg;base64,${photoBase64}`} alt="Ảnh thẻ sinh viên" />
               ) : (
                 <span className="photo-preview-empty">Chưa có ảnh</span>
               )}
@@ -199,7 +229,6 @@ export function StudentForm({
             <div className="photo-upload-info">
               <div className="photo-upload-title">
                 <span>Ảnh thẻ sinh viên</span>
-                {/* <span className="photo-upload-badge">JPEG ≤ 15 KB</span> */}
               </div>
               <div className="photo-upload-actions">
                 <label className={`photo-file-btn ${photoBusy || saving ? 'disabled' : ''}`}>
@@ -226,7 +255,9 @@ export function StudentForm({
                   </button>
                 )}
               </div>
-              <small className={`photo-upload-hint ${photoBase64 && !photoBusy ? 'compressed' : ''}`}>
+              <small
+                className={`photo-upload-hint ${photoBase64 && !photoBusy ? 'compressed' : ''}`}
+              >
                 {photoBusy
                   ? 'Đang tự động nén ảnh…'
                   : photoBase64
@@ -236,29 +267,153 @@ export function StudentForm({
             </div>
           </div>
 
-          {(Object.keys(initial) as (keyof Fields)[]).map((key) => (
-            <label key={key}>
-              {labels[key]}
+          {student ? (
+            <label>
+              Mã sinh viên
+              <input value={fields.studentCode} readOnly />
+            </label>
+          ) : (
+            <p className="form-note" style={{ marginTop: 0 }}>
+              Mã sinh viên tự động sinh theo Khoa + Niên khóa:{' '}
+              <strong className="mono">{autoStudentCodePreview}</strong>
+            </p>
+          )}
+
+          {TEXT_FIELDS.map((item) => (
+            <label key={item.key}>
+              {item.label}
               <input
-                type={
-                  key === 'email'
-                    ? 'email'
-                    : key === 'phone'
-                      ? 'tel'
-                      : key === 'dateOfBirth'
-                        ? 'date'
-                        : 'text'
-                }
-                required={key === 'studentCode' || key === 'fullName' || key === 'dateOfBirth'}
-                maxLength={maxLengths[key] ?? 100}
-                value={fields[key]}
-                readOnly={!!student && key === 'studentCode'}
+                type={item.type ?? 'text'}
+                required={item.required}
+                maxLength={item.maxLength ?? 100}
+                value={fields[item.key]}
                 onChange={(event) =>
-                  setFields((previous) => ({ ...previous, [key]: event.target.value }))
+                  setFields((previous) => ({ ...previous, [item.key]: event.target.value }))
                 }
               />
             </label>
           ))}
+
+          {/* Cascading Faculty -> Major -> Class selects */}
+          <label>
+            Khoa
+            {faculties.length > 0 ? (
+              <select
+                value={fields.faculty}
+                onChange={(event) => {
+                  const nextFaculty = event.target.value;
+                  setFields((previous) => ({
+                    ...previous,
+                    faculty: nextFaculty,
+                    major: '',
+                    className: '',
+                  }));
+                }}
+              >
+                <option value="">-- Chọn khoa --</option>
+                {fields.faculty && !faculties.some((f) => f.name === fields.faculty) && (
+                  <option value={fields.faculty}>{fields.faculty}</option>
+                )}
+                {faculties.map((f) => (
+                  <option key={f.id} value={f.name}>
+                    {f.name} ({f.code})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                maxLength={100}
+                value={fields.faculty}
+                onChange={(event) =>
+                  setFields((previous) => ({ ...previous, faculty: event.target.value }))
+                }
+              />
+            )}
+          </label>
+
+          <label>
+            Ngành
+            {faculties.length > 0 ? (
+              <select
+                value={fields.major}
+                disabled={!selectedFaculty && !fields.major}
+                onChange={(event) => {
+                  const nextMajor = event.target.value;
+                  setFields((previous) => ({
+                    ...previous,
+                    major: nextMajor,
+                    className: '',
+                  }));
+                }}
+              >
+                <option value="">
+                  {selectedFaculty ? '-- Chọn ngành --' : '-- Vui lòng chọn khoa trước --'}
+                </option>
+                {fields.major && !majorOptions.some((m) => m.name === fields.major) && (
+                  <option value={fields.major}>{fields.major}</option>
+                )}
+                {majorOptions.map((m) => (
+                  <option key={m.id} value={m.name}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                maxLength={100}
+                value={fields.major}
+                onChange={(event) =>
+                  setFields((previous) => ({ ...previous, major: event.target.value }))
+                }
+              />
+            )}
+          </label>
+
+          <label>
+            Lớp
+            {faculties.length > 0 ? (
+              <select
+                value={fields.className}
+                disabled={!selectedMajor && !fields.className}
+                onChange={(event) =>
+                  setFields((previous) => ({ ...previous, className: event.target.value }))
+                }
+              >
+                <option value="">
+                  {selectedMajor ? '-- Chọn lớp --' : '-- Vui lòng chọn ngành trước --'}
+                </option>
+                {fields.className && !classOptions.some((c) => c.name === fields.className) && (
+                  <option value={fields.className}>{fields.className}</option>
+                )}
+                {classOptions.map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                maxLength={100}
+                value={fields.className}
+                onChange={(event) =>
+                  setFields((previous) => ({ ...previous, className: event.target.value }))
+                }
+              />
+            )}
+          </label>
+
+          <label>
+            Niên khóa
+            <input
+              type="text"
+              maxLength={32}
+              value={fields.academicYear}
+              onChange={(event) =>
+                setFields((previous) => ({ ...previous, academicYear: event.target.value }))
+              }
+              placeholder="VD: 2026-2030"
+            />
+          </label>
 
           {!student && (
             <label className="checkbox-row">
@@ -267,9 +422,7 @@ export function StudentForm({
                 checked={issueImmediately}
                 onChange={(event) => setIssueImmediately(event.target.checked)}
               />
-              <span>
-                Phát hành thẻ
-              </span>
+              <span>Phát hành thẻ</span>
             </label>
           )}
 
@@ -282,11 +435,7 @@ export function StudentForm({
             <button type="button" className="refresh" onClick={onClose}>
               Hủy
             </button>
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={saving || photoBusy}
-            >
+            <button type="submit" className="primary-button" disabled={saving || photoBusy}>
               {saving
                 ? 'Đang lưu…'
                 : shouldIssueCard

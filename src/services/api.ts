@@ -14,10 +14,13 @@ import type {
   ClassRoom,
   ClassRoomSummary,
   ClassStudentAttendance,
+  FacultyItem,
+  MajorItem,
   OrderItemRecord,
   PaginatedResult,
   RoomItem,
   Student,
+  StudentClassItem,
   TeacherItem,
   Transaction,
   Wallet,
@@ -615,7 +618,7 @@ export async function listTeachersApi(params?: {
 }
 
 export async function createTeacherApi(payload: {
-  teacherCode: string;
+  teacherCode?: string;
   fullName: string;
   username?: string;
   password?: string;
@@ -715,6 +718,106 @@ export async function updateRoomStatusApi(
 
 export async function deleteRoomApi(roomId: number): Promise<{ deleted: boolean }> {
   return requestBackend<{ deleted: boolean }>(`/api/v1/admin/rooms/${roomId}`, {
+    method: 'DELETE',
+  });
+}
+
+// ============================================================
+// Faculties -> Majors -> Student Classes APIs
+// ============================================================
+
+export async function listFacultiesApi(
+  params?: { search?: string; status?: string },
+  signal?: AbortSignal,
+): Promise<FacultyItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestBackend<FacultyItem[]>(`/api/v1/admin/faculties${suffix}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function createFacultyApi(payload: {
+  code: string;
+  name: string;
+}): Promise<FacultyItem> {
+  return requestBackend<FacultyItem>('/api/v1/admin/faculties', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateFacultyApi(
+  id: number,
+  payload: { code?: string; name?: string },
+): Promise<FacultyItem> {
+  return requestBackend<FacultyItem>(`/api/v1/admin/faculties/${id}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export async function updateFacultyStatusApi(
+  id: number,
+  status: 'ACTIVE' | 'LOCKED',
+): Promise<{ id: number; status: 'ACTIVE' | 'LOCKED' }> {
+  return requestBackend(`/api/v1/admin/faculties/${id}/status`, {
+    method: 'PATCH',
+    body: { status },
+  });
+}
+
+export async function deleteFacultyApi(id: number): Promise<{ deleted: boolean }> {
+  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/faculties/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function createMajorApi(facultyId: number, name: string): Promise<MajorItem> {
+  return requestBackend<MajorItem>(`/api/v1/admin/faculties/${facultyId}/majors`, {
+    method: 'POST',
+    body: { name },
+  });
+}
+
+export async function updateMajorApi(majorId: number, name: string): Promise<MajorItem> {
+  return requestBackend<MajorItem>(`/api/v1/admin/faculties/majors/${majorId}`, {
+    method: 'PUT',
+    body: { name },
+  });
+}
+
+export async function deleteMajorApi(majorId: number): Promise<{ deleted: boolean }> {
+  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/faculties/majors/${majorId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function createStudentClassApi(
+  majorId: number,
+  name: string,
+): Promise<StudentClassItem> {
+  return requestBackend<StudentClassItem>(`/api/v1/admin/faculties/majors/${majorId}/classes`, {
+    method: 'POST',
+    body: { name },
+  });
+}
+
+export async function updateStudentClassApi(
+  classId: number,
+  name: string,
+): Promise<StudentClassItem> {
+  return requestBackend<StudentClassItem>(`/api/v1/admin/faculties/classes/${classId}`, {
+    method: 'PUT',
+    body: { name },
+  });
+}
+
+export async function deleteStudentClassApi(classId: number): Promise<{ deleted: boolean }> {
+  return requestBackend<{ deleted: boolean }>(`/api/v1/admin/faculties/classes/${classId}`, {
     method: 'DELETE',
   });
 }
@@ -1051,7 +1154,8 @@ export interface BackendApduLog {
 }
 
 export async function createStudentApi(payload: {
-  studentCode: string;
+  studentCode?: string;
+  facultyCode?: string;
   fullName: string;
   dateOfBirth?: string;
   email: string;
@@ -1069,7 +1173,7 @@ export async function createStudentApi(payload: {
   return requestBackend<BackendStudent>('/api/v1/admin/students', {
     method: 'POST',
     body: {
-      studentId: payload.studentCode,
+      ...(payload.studentCode?.trim() ? { studentId: payload.studentCode.trim() } : {}),
       ...payload,
     },
   });
