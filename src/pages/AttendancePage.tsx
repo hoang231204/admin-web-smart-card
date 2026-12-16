@@ -794,7 +794,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             }}
           >
             <div style={{ fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 8 }}>
-              Cấu hình mốc thời gian điểm danh (phút)
+              Cấu hình mốc thời gian điểm danh
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <label style={{ margin: 0 }}>
@@ -808,7 +808,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 />
               </label>
               <label style={{ margin: 0 }}>
-                Đầu giờ · Sau giờ vào (đúng giờ)
+                Đầu giờ · Sau giờ vào
                 <input
                   type="number"
                   min={0}

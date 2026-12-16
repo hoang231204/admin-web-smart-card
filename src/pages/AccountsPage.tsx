@@ -314,9 +314,6 @@ export function AccountsPage({
             />,
           ]
         : []),
-      <span className="mono" key="id">
-        #{acc.id}
-      </span>,
       <span key="u">
         <strong>{acc.username}</strong>
         {isSelf && (
@@ -438,7 +435,6 @@ export function AccountsPage({
                     />,
                   ]
                 : []),
-              'ID',
               'Tên đăng nhập',
               'Vai trò',
               'Trạng thái',

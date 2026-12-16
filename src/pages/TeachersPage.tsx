@@ -507,11 +507,7 @@ export function TeachersPage({ currentUser }: { currentUser: AuthUser | null }) 
                 </label>
               ) : (
                 <p className="form-note" style={{ marginTop: 0 }}>
-                  Mã giảng viên sẽ được tự động sinh tăng dần (VD:{' '}
-                  <strong className="mono">
-                    GV{String(new Date().getFullYear()).slice(-2)}000
-                  </strong>
-                  ).
+                  Mã giảng viên được tạo tự động
                 </p>
               )}
               <label>

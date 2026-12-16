@@ -123,13 +123,6 @@ export function StudentForm({
 
   const classOptions = useMemo(() => selectedMajor?.classes ?? [], [selectedMajor]);
 
-  const autoStudentCodePreview = useMemo(() => {
-    const code = selectedFaculty?.code || 'SV';
-    const yearMatch = fields.academicYear.match(/\b(20\d{2})\b/);
-    const year2 = yearMatch ? yearMatch[1].slice(-2) : String(new Date().getFullYear()).slice(-2);
-    return `${code}${year2}xxx`;
-  }, [selectedFaculty, fields.academicYear]);
-
   const shouldIssueCard = !student && issueImmediately;
 
   async function handlePhotoChange(event: ChangeEvent<HTMLInputElement>) {
@@ -274,8 +267,7 @@ export function StudentForm({
             </label>
           ) : (
             <p className="form-note" style={{ marginTop: 0 }}>
-              Mã sinh viên tự động tạo
-              <strong className="mono">{autoStudentCodePreview}</strong>
+              Mã sinh viên được tạo tự động
             </p>
           )}
 
