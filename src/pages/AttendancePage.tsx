@@ -222,10 +222,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [classNameInput, setClassNameInput] = useState('');
   const [classTeacherIdInput, setClassTeacherIdInput] = useState('');
   const [classRoomIdInput, setClassRoomIdInput] = useState('');
-  const [classCheckInEarlyInput, setClassCheckInEarlyInput] = useState('15');
-  const [classLateGraceInput, setClassLateGraceInput] = useState('15');
-  const [classCheckOutEarlyInput, setClassCheckOutEarlyInput] = useState('45');
-  const [classCheckOutLateInput, setClassCheckOutLateInput] = useState('15');
   const [importedStudents, setImportedStudents] = useState<AttendanceStudentUploadInput[]>([]);
   const [importFileName, setImportFileName] = useState('');
   const [savingClass, setSavingClass] = useState(false);
@@ -244,7 +240,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [graceInput, setGraceInput] = useState('15');
   const [sessionCheckOutEarlyInput, setSessionCheckOutEarlyInput] = useState('45');
   const [sessionCheckOutLateInput, setSessionCheckOutLateInput] = useState('15');
-  const [enforceTimeWindowInput, setEnforceTimeWindowInput] = useState(true);
   const [savingSession, setSavingSession] = useState(false);
   const [sessionFormError, setSessionFormError] = useState('');
 
@@ -363,10 +358,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           : '',
     );
     setClassRoomIdInput(roomsList[0] ? String(roomsList[0].id) : '');
-    setClassCheckInEarlyInput('15');
-    setClassLateGraceInput('15');
-    setClassCheckOutEarlyInput('45');
-    setClassCheckOutLateInput('15');
     setImportedStudents([]);
     setImportFileName('');
     setClassFormError('');
@@ -378,10 +369,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setClassNameInput(cls.name);
     setClassTeacherIdInput(String(cls.teacherId));
     setClassRoomIdInput(cls.roomId ? String(cls.roomId) : '');
-    setClassCheckInEarlyInput(String(cls.checkInEarlyMinutes ?? 15));
-    setClassLateGraceInput(String(cls.lateGraceMinutes ?? 15));
-    setClassCheckOutEarlyInput(String(cls.checkOutEarlyMinutes ?? 45));
-    setClassCheckOutLateInput(String(cls.checkOutLateMinutes ?? 15));
     setImportedStudents([]);
     setImportFileName('');
     setClassFormError('');
@@ -396,11 +383,10 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setDateInput(todayIso());
     setStartTimeInput('07:00');
     setEndTimeInput('09:00');
-    setSessionCheckInEarlyInput(String(cls.checkInEarlyMinutes ?? 15));
-    setGraceInput(String(cls.lateGraceMinutes ?? 15));
-    setSessionCheckOutEarlyInput(String(cls.checkOutEarlyMinutes ?? 45));
-    setSessionCheckOutLateInput(String(cls.checkOutLateMinutes ?? 15));
-    setEnforceTimeWindowInput(true);
+    setSessionCheckInEarlyInput('15');
+    setGraceInput('15');
+    setSessionCheckOutEarlyInput('45');
+    setSessionCheckOutLateInput('15');
     setSessionFormError('');
     setSessionModalOpen(true);
   }
@@ -417,7 +403,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setGraceInput(String(sess.lateGraceMinutes ?? 15));
     setSessionCheckOutEarlyInput(String(sess.checkOutEarlyMinutes ?? 45));
     setSessionCheckOutLateInput(String(sess.checkOutLateMinutes ?? 15));
-    setEnforceTimeWindowInput(sess.enforceTimeWindow !== false);
     setSessionFormError('');
     setSessionModalOpen(true);
   }
@@ -452,19 +437,12 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     try {
       const parsedTeacherId = classTeacherIdInput ? Number(classTeacherIdInput) : undefined;
       const parsedRoomId = classRoomIdInput ? Number(classRoomIdInput) : null;
-      const timeOffsets = {
-        checkInEarlyMinutes: Math.max(0, Math.min(180, Number(classCheckInEarlyInput) || 0)),
-        lateGraceMinutes: Math.max(0, Math.min(180, Number(classLateGraceInput) || 0)),
-        checkOutEarlyMinutes: Math.max(0, Math.min(180, Number(classCheckOutEarlyInput) || 0)),
-        checkOutLateMinutes: Math.max(0, Math.min(180, Number(classCheckOutLateInput) || 0)),
-      };
 
       if (editingClass) {
         const updated = await updateClassroomApi(editingClass.id, {
           name: trimmedName,
           ...(isAdmin && parsedTeacherId ? { teacherId: parsedTeacherId } : {}),
           roomId: parsedRoomId,
-          ...timeOffsets,
         });
         if (selectedClassId === updated.id) setSelectedClass(updated);
         setClassModalOpen(false);
@@ -475,7 +453,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           name: trimmedName,
           ...(isAdmin && parsedTeacherId ? { teacherId: parsedTeacherId } : {}),
           roomId: parsedRoomId,
-          ...timeOffsets,
           students: importedStudents,
         });
         setClassModalOpen(false);
@@ -611,7 +588,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         lateGraceMinutes: Math.max(0, Math.min(180, Number(graceInput) || 0)),
         checkOutEarlyMinutes: Math.max(0, Math.min(180, Number(sessionCheckOutEarlyInput) || 0)),
         checkOutLateMinutes: Math.max(0, Math.min(180, Number(sessionCheckOutLateInput) || 0)),
-        enforceTimeWindow: enforceTimeWindowInput,
+        enforceTimeWindow: true,
       };
 
       if (editingSession) {
@@ -785,61 +762,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             </label>
           </div>
 
-          <div
-            style={{
-              padding: '10px 12px',
-              borderRadius: 8,
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 8 }}>
-              Cấu hình mốc thời gian điểm danh
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <label style={{ margin: 0 }}>
-                Đầu giờ · Trước giờ vào
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={classCheckInEarlyInput}
-                  onChange={(e) => setClassCheckInEarlyInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Đầu giờ · Sau giờ vào
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={classLateGraceInput}
-                  onChange={(e) => setClassLateGraceInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Cuối giờ · Trước giờ ra
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={classCheckOutEarlyInput}
-                  onChange={(e) => setClassCheckOutEarlyInput(e.target.value)}
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                Cuối giờ · Sau giờ ra
-                <input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={classCheckOutLateInput}
-                  onChange={(e) => setClassCheckOutLateInput(e.target.value)}
-                />
-              </label>
-            </div>
-          </div>
-
           {!editingClass && (
             <div className="excel-upload-card">
               <div className="excel-upload-head">
@@ -929,11 +851,11 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
 
         <form onSubmit={handleSessionModalSubmit} className="student-form">
           <label>
-            Tên ca học / buổi điểm danh
+            Buổi học
             <input
               value={sessionTitleInput}
               onChange={(e) => setSessionTitleInput(e.target.value)}
-              placeholder="vd: Ca 1 - Lý thuyết"
+              placeholder="vd: Buổi 1"
             />
           </label>
 
@@ -1020,7 +942,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 />
               </label>
               <label style={{ margin: 0 }}>
-                Đầu giờ · Sau giờ vào (đúng giờ)
+                Đầu giờ · Sau giờ vào
                 <input
                   type="number"
                   min={0}
@@ -1051,36 +973,6 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               </label>
             </div>
           </div>
-
-          <label
-            style={{
-              display: 'flex',
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 10,
-              cursor: 'pointer',
-              padding: '10px 12px',
-              borderRadius: 8,
-              background: enforceTimeWindowInput ? '#f8fafc' : '#fffbeb',
-              border: `1px solid ${enforceTimeWindowInput ? '#e2e8f0' : '#fcd34d'}`,
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={enforceTimeWindowInput}
-              onChange={(e) => setEnforceTimeWindowInput(e.target.checked)}
-              style={{ width: 16, height: 16, margin: 0 }}
-            />
-            <span style={{ fontSize: 13, lineHeight: 1.4 }}>
-              <strong>Ràng buộc khung giờ điểm danh</strong>
-              <br />
-              <small style={{ color: '#64748b', fontWeight: 400 }}>
-                {enforceTimeWindowInput
-                  ? 'Đang bật: chỉ cho quẹt thẻ đúng ngày học (trước giờ vào 15p → sau giờ ra 30p).'
-                  : 'Chế độ Demo: cho phép quẹt thẻ điểm danh bất cứ lúc nào để kiểm thử.'}
-              </small>
-            </span>
-          </label>
 
           {sessionFormError && (
             <p className="form-error" role="alert">
