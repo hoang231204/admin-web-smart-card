@@ -137,6 +137,7 @@ export interface ClassroomStudentItem {
   classroomId: number;
   studentCode: string;
   fullName: string;
+  photoBase64?: string | null;
   className?: string | null;
   cardNumber?: string | null;
   cardId?: string | null;
@@ -148,6 +149,7 @@ export interface ClassStudentAttendance {
   sessionId?: number | null;
   studentCode: string;
   fullName: string;
+  photoBase64?: string | null;
   className?: string | null;
   cardNumber?: string | null;
   cardId?: string | null;

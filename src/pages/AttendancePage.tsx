@@ -46,6 +46,13 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function toPhotoSrc(photoBase64?: string | null): string | null {
+  const trimmed = photoBase64?.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('data:image/')) return trimmed;
+  return `data:image/jpeg;base64,${trimmed}`;
+}
+
 function parseTimeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map((n) => Number(n));
   if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
@@ -212,6 +219,11 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   >('ALL');
   const [studentPage, setStudentPage] = useState(1);
   const [excuseBusyCode, setExcuseBusyCode] = useState<string | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<{
+    src: string;
+    fullName: string;
+    studentCode: string;
+  } | null>(null);
 
   // Reference data: Teachers & Rooms for dropdown selects
   const [teachersList, setTeachersList] = useState<TeacherItem[]>([]);
@@ -1154,7 +1166,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
       const stt = (safeStudentPage - 1) * studentPerPage + idx + 1;
       const isExcused = s.checkInStatus === 'EXCUSED';
       const isBusyExcuse = excuseBusyCode === s.studentCode;
-      const initial = (s.fullName.trim().split(/\s+/).pop()?.[0] ?? s.fullName[0] ?? 'S').toUpperCase();
+      const photoSrc = toPhotoSrc(s.photoBase64);
       const statusMeta = isExcused
         ? { cls: 'att-status-excused', label: 'Nghỉ phép' }
         : s.checkInStatus === 'ABSENT'
@@ -1167,14 +1179,46 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         <span key="stt" className="muted mono">
           {stt}
         </span>,
+        photoSrc ? (
+          <button
+            key="photo"
+            type="button"
+            onClick={() =>
+              setPreviewPhoto({
+                src: photoSrc,
+                fullName: s.fullName,
+                studentCode: s.studentCode,
+              })
+            }
+            title="Nhấn để phóng to ảnh"
+            style={{
+              padding: 0,
+              border: '1px solid var(--sb-border)',
+              borderRadius: 8,
+              overflow: 'hidden',
+              background: '#f8fafc',
+              cursor: 'zoom-in',
+              display: 'inline-flex',
+              width: 38,
+              height: 46,
+            }}
+          >
+            <img
+              src={photoSrc}
+              alt={s.fullName}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
+          </button>
+        ) : (
+          <span key="photo" className="att-dash">
+            —
+          </span>
+        ),
         <span key="code" className="mono att-code">
           {s.studentCode}
         </span>,
-        <div key="name" className="att-student-cell">
-          <span className="att-avatar" aria-hidden="true">
-            {initial}
-          </span>
-          <div className="att-student-name">{s.fullName}</div>
+        <div key="name" className="att-student-name">
+          {s.fullName}
         </div>,
         s.className ? (
           <span key="class" className="att-class-chip">
@@ -1465,6 +1509,7 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
             <DataTable
               headings={[
                 'STT',
+                'Ảnh',
                 'Mã SV',
                 'Họ và tên',
                 'Lớp',
@@ -1486,6 +1531,64 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
         </section>
 
         {sessionModal}
+
+        {previewPhoto && (
+          <div
+            className="detail-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Ảnh sinh viên ${previewPhoto.fullName}`}
+            onClick={() => setPreviewPhoto(null)}
+            style={{ zIndex: 1200 }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'relative',
+                background: '#ffffff',
+                borderRadius: 16,
+                padding: 16,
+                maxWidth: '92vw',
+                maxHeight: '90vh',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 12,
+                boxShadow: '0 24px 60px rgba(15, 23, 42, 0.35)',
+              }}
+            >
+              <button
+                type="button"
+                className="close-detail"
+                onClick={() => setPreviewPhoto(null)}
+                aria-label="Đóng xem ảnh"
+                style={{ top: 10, right: 10 }}
+              >
+                ×
+              </button>
+              <img
+                src={previewPhoto.src}
+                alt={previewPhoto.fullName}
+                style={{
+                  maxWidth: '80vw',
+                  maxHeight: '72vh',
+                  borderRadius: 10,
+                  objectFit: 'contain',
+                  display: 'block',
+                  background: '#f8fafc',
+                }}
+              />
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--sb-text-dark)' }}>
+                  {previewPhoto.fullName}
+                </div>
+                <div className="mono muted" style={{ fontSize: 13 }}>
+                  {previewPhoto.studentCode}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </>
     );
   }
