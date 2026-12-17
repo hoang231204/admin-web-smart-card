@@ -18,6 +18,7 @@ import {
   deleteAttendanceSessionApi,
   deleteClassroomApi,
   getAttendanceSessionDetailApi,
+  getClassroomAttendanceReportApi,
   getClassroomDetailApi,
   importClassroomStudentsApi,
   listClassroomsApi,
@@ -222,6 +223,9 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
   const [classNameInput, setClassNameInput] = useState('');
   const [classTeacherIdInput, setClassTeacherIdInput] = useState('');
   const [classRoomIdInput, setClassRoomIdInput] = useState('');
+  const [classTotalSessionsInput, setClassTotalSessionsInput] = useState('10');
+  const [classMaxExcusedInput, setClassMaxExcusedInput] = useState('2');
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [importedStudents, setImportedStudents] = useState<AttendanceStudentUploadInput[]>([]);
   const [importFileName, setImportFileName] = useState('');
   const [savingClass, setSavingClass] = useState(false);
@@ -358,6 +362,8 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           : '',
     );
     setClassRoomIdInput(roomsList[0] ? String(roomsList[0].id) : '');
+    setClassTotalSessionsInput('10');
+    setClassMaxExcusedInput('2');
     setImportedStudents([]);
     setImportFileName('');
     setClassFormError('');
@@ -369,6 +375,8 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setClassNameInput(cls.name);
     setClassTeacherIdInput(String(cls.teacherId));
     setClassRoomIdInput(cls.roomId ? String(cls.roomId) : '');
+    setClassTotalSessionsInput(String(cls.totalSessions ?? 10));
+    setClassMaxExcusedInput(String(cls.maxExcusedAbsences ?? 2));
     setImportedStudents([]);
     setImportFileName('');
     setClassFormError('');
@@ -407,6 +415,57 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     setSessionModalOpen(true);
   }
 
+  async function handleExportClassroomSummaryExcel(cls: ClassRoomSummary) {
+    if (exportingExcel) return;
+    setExportingExcel(true);
+    try {
+      const report = await getClassroomAttendanceReportApi(cls.id);
+      if (report.rows.length === 0) {
+        pushToast({ type: 'error', message: 'Lớp học chưa có sinh viên nào để xuất Excel.' });
+        return;
+      }
+
+      const sheetData = report.rows.map((r) => ({
+        STT: r.stt,
+        'Mã sinh viên': r.studentCode,
+        'Họ và tên': r.fullName,
+        Lớp: r.className || '',
+        'Tổng số buổi': r.totalSessions,
+        'Hoàn thành': r.completed,
+        'Chưa hoàn thành': r.incomplete,
+        'Nghỉ phép': r.excused,
+        Vắng: r.absent,
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(sheetData);
+      ws['!cols'] = [
+        { wch: 6 },
+        { wch: 16 },
+        { wch: 26 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 18 },
+        { wch: 12 },
+        { wch: 10 },
+      ];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'TongHopDiemDanh');
+      const safeName = report.classroomName
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40) || `Lop_${report.classroomId}`;
+      XLSX.writeFile(wb, `TongHopDiemDanh_${safeName}.xlsx`);
+      notifyApiSuccess(`Đã xuất file Excel tổng hợp cho lớp "${report.classroomName}".`);
+    } catch (err) {
+      notifyApiError(err, ACTION_FAILED_MESSAGE);
+    } finally {
+      setExportingExcel(false);
+    }
+  }
+
   async function handleCreateClassExcelChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -437,12 +496,16 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
     try {
       const parsedTeacherId = classTeacherIdInput ? Number(classTeacherIdInput) : undefined;
       const parsedRoomId = classRoomIdInput ? Number(classRoomIdInput) : null;
+      const parsedTotalSessions = Math.max(1, Math.min(200, Number(classTotalSessionsInput) || 10));
+      const parsedMaxExcused = Math.max(0, Math.min(200, Number(classMaxExcusedInput) || 0));
 
       if (editingClass) {
         const updated = await updateClassroomApi(editingClass.id, {
           name: trimmedName,
           ...(isAdmin && parsedTeacherId ? { teacherId: parsedTeacherId } : {}),
           roomId: parsedRoomId,
+          totalSessions: parsedTotalSessions,
+          maxExcusedAbsences: parsedMaxExcused,
         });
         if (selectedClassId === updated.id) setSelectedClass(updated);
         setClassModalOpen(false);
@@ -453,6 +516,8 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
           name: trimmedName,
           ...(isAdmin && parsedTeacherId ? { teacherId: parsedTeacherId } : {}),
           roomId: parsedRoomId,
+          totalSessions: parsedTotalSessions,
+          maxExcusedAbsences: parsedMaxExcused,
           students: importedStudents,
         });
         setClassModalOpen(false);
@@ -759,6 +824,33 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                   </option>
                 ))}
               </select>
+            </label>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
+            <label style={{ minWidth: 0 }}>
+              Tổng số buổi học
+              <input
+                type="number"
+                min={1}
+                max={200}
+                disabled={savingClass}
+                value={classTotalSessionsInput}
+                onChange={(e) => setClassTotalSessionsInput(e.target.value)}
+                placeholder="vd: 10"
+              />
+            </label>
+            <label style={{ minWidth: 0 }}>
+              Số buổi được nghỉ phép
+              <input
+                type="number"
+                min={0}
+                max={200}
+                disabled={savingClass}
+                value={classMaxExcusedInput}
+                onChange={(e) => setClassMaxExcusedInput(e.target.value)}
+                placeholder="vd: 2"
+              />
             </label>
           </div>
 
@@ -1517,9 +1609,23 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                     <span className="quiet-pill" style={{ background: '#f8f9fc', border: '1px solid var(--sb-border)' }}>
                       Sĩ số: <strong>{selectedClass.studentCount} sinh viên</strong>
                     </span>
+                    <span className="quiet-pill" style={{ background: '#f8f9fc', border: '1px solid var(--sb-border)' }}>
+                      Số buổi: <strong>{selectedClass.sessionCount}/{selectedClass.totalSessions ?? 10}</strong>
+                    </span>
+                    <span className="quiet-pill" style={{ background: '#f8f9fc', border: '1px solid var(--sb-border)' }}>
+                      Nghỉ phép tối đa: <strong>{selectedClass.maxExcusedAbsences ?? 2} buổi</strong>
+                    </span>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="refresh"
+                    disabled={exportingExcel}
+                    onClick={() => void handleExportClassroomSummaryExcel(selectedClass)}
+                  >
+                    {exportingExcel ? 'Đang xuất Excel…' : 'Xuất Excel tổng hợp'}
+                  </button>
                   <button
                     type="button"
                     className="primary-button"
@@ -1588,6 +1694,14 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
               <button
                 type="button"
                 className="refresh"
+                disabled={exportingExcel}
+                onClick={() => void handleExportClassroomSummaryExcel(selectedClass)}
+              >
+                {exportingExcel ? 'Đang xuất Excel…' : 'Xuất Excel tổng hợp'}
+              </button>
+              <button
+                type="button"
+                className="refresh"
                 disabled={actionBusy}
                 onClick={() => openEditClassModal(selectedClass)}
               >
@@ -1646,7 +1760,11 @@ export function AttendancePage({ currentUser }: { currentUser: AuthUser | null }
                 </div>
                 <div>
                   <dt style={{ marginBottom: 4 }}>Số ca học</dt>
-                  <dd>{selectedClass.sessionCount} ca</dd>
+                  <dd>{selectedClass.sessionCount} / {selectedClass.totalSessions ?? 10} buổi</dd>
+                </div>
+                <div>
+                  <dt style={{ marginBottom: 4 }}>Số buổi được nghỉ phép</dt>
+                  <dd>{selectedClass.maxExcusedAbsences ?? 2} buổi</dd>
                 </div>
                 <div>
                   <dt style={{ marginBottom: 4 }}>Ngày tạo</dt>

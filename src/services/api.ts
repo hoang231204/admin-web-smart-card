@@ -548,6 +548,8 @@ export async function createClassroomApi(payload: {
   lateGraceMinutes?: number;
   checkOutEarlyMinutes?: number;
   checkOutLateMinutes?: number;
+  totalSessions?: number;
+  maxExcusedAbsences?: number;
   students: AttendanceStudentUploadInput[];
 }): Promise<ClassRoom> {
   return requestBackend<ClassRoom>('/api/v1/admin/attendance/classrooms', {
@@ -561,6 +563,16 @@ export async function getClassroomDetailApi(
   signal?: AbortSignal,
 ): Promise<ClassRoom> {
   return requestBackend<ClassRoom>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function getClassroomAttendanceReportApi(
+  classroomId: number,
+  signal?: AbortSignal,
+): Promise<import('../types/admin').ClassroomAttendanceReport> {
+  return requestBackend(`/api/v1/admin/attendance/classrooms/${classroomId}/report`, {
     method: 'GET',
     signal,
   });
@@ -591,6 +603,8 @@ export async function updateClassroomApi(
     lateGraceMinutes?: number;
     checkOutEarlyMinutes?: number;
     checkOutLateMinutes?: number;
+    totalSessions?: number;
+    maxExcusedAbsences?: number;
   },
 ): Promise<ClassRoom> {
   return requestBackend<ClassRoom>(`/api/v1/admin/attendance/classrooms/${classroomId}`, {

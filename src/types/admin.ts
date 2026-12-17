@@ -253,11 +253,34 @@ export interface ClassRoomSummary {
   lateGraceMinutes?: number;
   checkOutEarlyMinutes?: number;
   checkOutLateMinutes?: number;
+  totalSessions?: number;
+  maxExcusedAbsences?: number;
   teacherId: number;
   teacherUsername: string;
   studentCount: number;
   sessionCount: number;
   createdAt: string;
+}
+
+export interface ClassroomAttendanceReportRow {
+  stt: number;
+  studentCode: string;
+  fullName: string;
+  className: string;
+  totalSessions: number;
+  completed: number;
+  incomplete: number;
+  excused: number;
+  absent: number;
+}
+
+export interface ClassroomAttendanceReport {
+  classroomId: number;
+  classroomName: string;
+  totalSessions: number;
+  plannedSessions: number;
+  maxExcusedAbsences: number;
+  rows: ClassroomAttendanceReportRow[];
 }
 
 export interface ClassRoom extends ClassRoomSummary {
