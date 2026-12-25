@@ -110,6 +110,7 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   ADMIN_STUDENT_CREATE: 'Thêm sinh viên',
   ADMIN_STUDENT_UPDATE: 'Cập nhật sinh viên',
   ADMIN_STUDENT_STATUS: 'Đổi trạng thái sinh viên',
+  ADMIN_STUDENT_PASSWORD_RESET: 'Đổi mật khẩu sinh viên',
   ADMIN_STUDENT_DELETE: 'Xóa sinh viên',
   ADMIN_TEACHER_CREATE: 'Thêm giảng viên',
   ADMIN_TEACHER_UPDATE: 'Cập nhật giảng viên',

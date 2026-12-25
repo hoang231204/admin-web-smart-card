@@ -6,6 +6,7 @@ import {
   listFacultiesApi,
   notifyApiError,
   notifyApiSuccess,
+  resetStudentPasswordApi,
   updateStudentApi,
 } from '../services/api';
 import { compressStudentPhotoToJpeg, MAX_CARD_PHOTO_BYTES } from '../utils/image-compress';
@@ -91,6 +92,40 @@ export function StudentForm({
   const [issueImmediately, setIssueImmediately] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  // Reset student login password modal
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
+  const [pwdError, setPwdError] = useState('');
+
+  async function handleResetPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!student || pwdSaving) return;
+    const trimmed = newPassword.trim();
+    if (trimmed.length < 6) {
+      setPwdError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      return;
+    }
+    if (trimmed !== confirmPassword.trim()) {
+      setPwdError('Mật khẩu nhập lại không khớp.');
+      return;
+    }
+    setPwdSaving(true);
+    setPwdError('');
+    try {
+      await resetStudentPasswordApi(student.studentCode, trimmed);
+      notifyApiSuccess(`Đã đổi mật khẩu đăng nhập app cho sinh viên ${student.fullName}.`);
+      setPwdModalOpen(false);
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (err) {
+      notifyApiError(err);
+    } finally {
+      setPwdSaving(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -424,6 +459,21 @@ export function StudentForm({
             </p>
           )}
           <div className="form-actions">
+            {student && (
+              <button
+                type="button"
+                className="refresh"
+                style={{ marginRight: 'auto', color: '#1d4ed8', borderColor: '#bfdbfe' }}
+                onClick={() => {
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  setPwdError('');
+                  setPwdModalOpen(true);
+                }}
+              >
+                Đổi mật khẩu
+              </button>
+            )}
             <button type="button" className="refresh" onClick={onClose}>
               Hủy
             </button>
@@ -439,6 +489,93 @@ export function StudentForm({
           </div>
         </form>
       </section>
+
+      {pwdModalOpen && student && (
+        <div
+          className="detail-backdrop"
+          style={{ zIndex: 1100 }}
+          onClick={() => !pwdSaving && setPwdModalOpen(false)}
+        >
+          <section
+            className="detail-panel form-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Đổi mật khẩu sinh viên"
+            style={{ maxWidth: 420 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              className="close-detail"
+              type="button"
+              disabled={pwdSaving}
+              onClick={() => setPwdModalOpen(false)}
+              aria-label="Đóng"
+            >
+              ×
+            </button>
+            <span className="eyebrow">TÀI KHOẢN ĐĂNG NHẬP APP</span>
+            <h2>Đổi mật khẩu sinh viên</h2>
+            <p className="muted" style={{ marginTop: 0, marginBottom: 14, fontSize: 13.5 }}>
+              Đặt lại mật khẩu đăng nhập ứng dụng cho{' '}
+              <strong>
+                {student.fullName} ({student.studentCode})
+              </strong>
+              .
+            </p>
+            <form onSubmit={handleResetPassword} className="student-form">
+              <label>
+                Mật khẩu mới
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  maxLength={100}
+                  value={newPassword}
+                  onChange={(e) => {
+                    setNewPassword(e.target.value);
+                    if (pwdError) setPwdError('');
+                  }}
+                  placeholder="Tối thiểu 6 ký tự"
+                  autoFocus
+                />
+              </label>
+              <label>
+                Nhập lại mật khẩu mới
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  maxLength={100}
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    if (pwdError) setPwdError('');
+                  }}
+                  placeholder="Nhập lại mật khẩu mới"
+                />
+              </label>
+              {pwdError && (
+                <p className="form-error" role="alert">
+                  {pwdError}
+                </p>
+              )}
+              <div className="form-actions">
+                <button
+                  type="button"
+                  className="refresh"
+                  disabled={pwdSaving}
+                  onClick={() => setPwdModalOpen(false)}
+                >
+                  Hủy
+                </button>
+                <button type="submit" className="primary-button" disabled={pwdSaving}>
+                  {pwdSaving ? 'Đang đổi…' : 'Xác nhận đổi mật khẩu'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

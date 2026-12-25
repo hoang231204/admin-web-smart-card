@@ -1177,6 +1177,19 @@ export async function updateStudentStatusApi(
   );
 }
 
+export async function resetStudentPasswordApi(
+  studentId: string,
+  newPassword: string,
+): Promise<{ studentId: string; username: string }> {
+  return requestBackend<{ studentId: string; username: string }>(
+    `/api/v1/admin/students/${encodeURIComponent(studentId)}/password`,
+    {
+      method: 'PATCH',
+      body: { newPassword },
+    },
+  );
+}
+
 export async function deleteStudentApi(studentId: string): Promise<{ deleted: boolean }> {
   return requestBackend<{ deleted: boolean }>(
     `/api/v1/admin/students/${encodeURIComponent(studentId)}`,
