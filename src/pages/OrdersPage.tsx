@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import QRCode from 'qrcode';
 import type { AuthUser, OrderItemRecord, ServerPageMeta, Student } from '../types/admin';
 import {
   BackendApiError,
@@ -51,6 +52,30 @@ export function OrdersPage({
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Order QR modal
+  const [qrOrder, setQrOrder] = useState<{
+    order: OrderItemRecord;
+    dataUrl: string;
+  } | null>(null);
+
+  async function openOrderQrModal(order: OrderItemRecord) {
+    try {
+      const payload = JSON.stringify({
+        type: 'SMART_CARD_ORDER',
+        orderId: order.id,
+        orderCode: order.orderCode,
+      });
+      const dataUrl = await QRCode.toDataURL(payload, {
+        width: 260,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+      });
+      setQrOrder({ order, dataUrl });
+    } catch (err) {
+      notifyApiError(err);
+    }
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -128,6 +153,7 @@ export function OrdersPage({
       );
       setPage(1);
       setReloadKey((k) => k + 1);
+      void openOrderQrModal(created);
     } catch (err) {
       notifyApiError(err);
     } finally {
@@ -153,6 +179,20 @@ export function OrdersPage({
         label={order.status === 'PENDING' ? 'Chờ thanh toán' : undefined}
       />,
       formatDateTime(order.createdAt),
+      order.status === 'PENDING' ? (
+        <button
+          key="qr"
+          type="button"
+          className="act-btn act-detail"
+          onClick={() => void openOrderQrModal(order)}
+        >
+          Mã QR
+        </button>
+      ) : (
+        <span key="qr" className="muted">
+          —
+        </span>
+      ),
     ];
   });
 
@@ -263,6 +303,7 @@ export function OrdersPage({
               'Số tiền',
               'Trạng thái',
               'Thời gian',
+              'Thao tác',
             ]}
             rows={rows}
             empty="Không có đơn hàng nào phù hợp."
@@ -354,6 +395,95 @@ export function OrdersPage({
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {qrOrder && (
+        <div className="detail-backdrop" onClick={() => setQrOrder(null)}>
+          <section
+            className="detail-panel form-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mã QR thanh toán đơn hàng"
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: 420, textAlign: 'center' }}
+          >
+            <button
+              className="close-detail"
+              type="button"
+              onClick={() => setQrOrder(null)}
+              aria-label="Đóng mã QR"
+            >
+              ×
+            </button>
+            <span className="eyebrow">QUÉT MÃ THANH TOÁN ĐƠN HÀNG</span>
+            <h2 style={{ marginBottom: 6 }}>Mã QR đơn hàng</h2>
+            <p className="muted" style={{ marginTop: 0, marginBottom: 14, fontSize: 13 }}>
+              Sinh viên mở ứng dụng Smart Student Card và bấm nút quét QR trên trang chủ để thanh toán.
+            </p>
+            <div
+              style={{
+                display: 'inline-flex',
+                padding: 12,
+                background: '#ffffff',
+                border: '1px solid var(--sb-border)',
+                borderRadius: 14,
+                marginBottom: 14,
+              }}
+            >
+              <img
+                src={qrOrder.dataUrl}
+                alt={`QR ${qrOrder.order.orderCode}`}
+                style={{ width: 240, height: 240, display: 'block' }}
+              />
+            </div>
+            <div
+              style={{
+                textAlign: 'left',
+                background: '#f8fafc',
+                border: '1px solid var(--sb-border)',
+                borderRadius: 10,
+                padding: '10px 14px',
+                fontSize: 13.5,
+                display: 'grid',
+                gap: 6,
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span className="muted">Mã đơn hàng:</span>
+                <strong className="mono">{qrOrder.order.orderCode}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span className="muted">Số tiền:</span>
+                <strong style={{ color: 'var(--sb-primary)' }}>
+                  {formatMoney(String(qrOrder.order.totalAmount))}
+                </strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span className="muted">Sinh viên:</span>
+                <strong>
+                  {qrOrder.order.studentId
+                    ? (studentsById.get(qrOrder.order.studentId)?.fullName ?? qrOrder.order.studentId)
+                    : 'Khách vãng lai'}
+                </strong>
+              </div>
+              {qrOrder.order.description && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span className="muted">Nội dung:</span>
+                  <span>{qrOrder.order.description}</span>
+                </div>
+              )}
+            </div>
+            <div className="form-actions" style={{ justifyContent: 'center', marginTop: 16 }}>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => setQrOrder(null)}
+              >
+                Đóng
+              </button>
+            </div>
           </section>
         </div>
       )}
