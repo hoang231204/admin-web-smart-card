@@ -423,6 +423,12 @@ export async function updateOrderPaymentMethodApi(
   });
 }
 
+export async function confirmCashOrderApi(orderId: number): Promise<OrderItemRecord> {
+  return requestBackend<OrderItemRecord>(`/api/v1/admin/orders/${orderId}/confirm-cash`, {
+    method: 'POST',
+  });
+}
+
 // ============================================================
 // System Settings (Payment Methods)
 // ============================================================

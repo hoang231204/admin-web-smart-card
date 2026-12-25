@@ -154,6 +154,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   ADMIN_WALLET_STATUS: 'Khóa/mở khóa ví',
   ADMIN_WALLET_DELETE: 'Xóa ví',
   ADMIN_ORDER_CREATE: 'Tạo đơn hàng',
+  ORDER_CASH_PAID: 'Thu tiền mặt đơn hàng',
+  ORDER_VIETQR_PAID: 'Thanh toán đơn hàng VietQR',
   ADMIN_PAYMENT_INITIATE: 'Khởi tạo thanh toán',
   ADMIN_PAYMENT_CONFIRM: 'Xác nhận thanh toán',
   ADMIN_USER_CREATE: 'Tạo tài khoản',

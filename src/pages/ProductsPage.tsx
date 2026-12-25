@@ -12,19 +12,39 @@ import {
 } from '../services/api';
 import { formatMoney } from '../utils/format';
 import { Badge } from '../components/Badge';
+import { BulkActionBar, type BulkAction } from '../components/BulkActionBar';
 import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
 import { DataTable } from '../components/DataTable';
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
 
 export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) {
   const canCreate = hasPermission(currentUser, 'product_create');
   const canEdit = hasPermission(currentUser, 'product_edit');
   const canDelete = hasPermission(currentUser, 'product_delete');
+  const canBulk = canEdit || canDelete;
+
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [categories, setCategories] = useState<ProductCategoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [sortBy, setSortBy] = useState<'NEWEST' | 'NAME_ASC' | 'PRICE_ASC' | 'PRICE_DESC'>('NEWEST');
   const [reloadKey, setReloadKey] = useState(0);
+
+  // Bulk actions
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkAction, setBulkAction] = useState<BulkAction>('');
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -40,12 +60,7 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
     const controller = new AbortController();
     setLoading(true);
     Promise.all([
-      listProductsApi(
-        {
-          categoryId: categoryFilter ? Number(categoryFilter) : undefined,
-        },
-        controller.signal,
-      ),
+      listProductsApi(undefined, controller.signal),
       listProductCategoriesApi(undefined, controller.signal),
     ])
       .then(([prodList, catList]) => {
@@ -60,25 +75,98 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [categoryFilter, reloadKey]);
+  }, [reloadKey]);
+
+  const categoriesById = useMemo(() => {
+    const map = new Map<number, ProductCategoryItem>();
+    for (const c of categories) map.set(c.id, c);
+    return map;
+  }, [categories]);
 
   const categoryLabelById = useMemo(() => {
     const map = new Map<number, string>();
     for (const c of categories) {
-      map.set(c.id, c.parentName ? `${c.parentName} → ${c.name}` : c.name);
+      const names: string[] = [c.name];
+      let cur = c.parentId ? categoriesById.get(c.parentId) : undefined;
+      let guard = 0;
+      while (cur && guard < 10) {
+        names.unshift(cur.name);
+        cur = cur.parentId ? categoriesById.get(cur.parentId) : undefined;
+        guard += 1;
+      }
+      map.set(c.id, names.join(' → '));
     }
     return map;
-  }, [categories]);
+  }, [categories, categoriesById]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        (p.categoryName ?? '').toLowerCase().includes(q),
-    );
-  }, [products, search]);
+    const q = normalizeSearch(search);
+
+    // Include descendant categories when filtering by a parent category
+    let allowedCatIds: Set<number> | null = null;
+    if (categoryFilter) {
+      const rootId = Number(categoryFilter);
+      allowedCatIds = new Set<number>([rootId]);
+      let added = true;
+      while (added) {
+        added = false;
+        for (const c of categories) {
+          if (c.parentId !== null && allowedCatIds.has(c.parentId) && !allowedCatIds.has(c.id)) {
+            allowedCatIds.add(c.id);
+            added = true;
+          }
+        }
+      }
+    }
+
+    const list = products.filter((p) => {
+      if (allowedCatIds && !allowedCatIds.has(p.categoryId)) return false;
+      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
+      if (q) {
+        const catLabel = categoryLabelById.get(p.categoryId) ?? p.categoryName ?? '';
+        const hay = normalizeSearch(`${p.name} ${catLabel}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (sortBy === 'NAME_ASC') {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    }
+    if (sortBy === 'PRICE_ASC') {
+      return [...list].sort((a, b) => a.price - b.price);
+    }
+    if (sortBy === 'PRICE_DESC') {
+      return [...list].sort((a, b) => b.price - a.price);
+    }
+    return list;
+  }, [products, categories, categoryFilter, statusFilter, search, sortBy, categoryLabelById]);
+
+  const visibleIdStrings = useMemo(() => filtered.map((p) => String(p.id)), [filtered]);
+
+  const allVisibleSelected =
+    visibleIdStrings.length > 0 && visibleIdStrings.every((id) => selectedIds.has(id));
+
+  function toggleSelectAll() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        visibleIdStrings.forEach((id) => next.delete(id));
+      } else {
+        visibleIdStrings.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  }
+
+  function toggleSelectOne(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   function openCreate() {
     setEditing(null);
@@ -146,6 +234,11 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
         try {
           await deleteProductApi(item.id);
           notifyApiSuccess(`Đã xóa sản phẩm "${item.name}".`);
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(String(item.id));
+            return next;
+          });
           setReloadKey((k) => k + 1);
         } catch (err) {
           notifyApiError(err);
@@ -154,34 +247,132 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
     });
   }
 
-  const rows = filtered.map((item, idx) => [
-    <span key="stt" className="muted mono">
-      {idx + 1}
-    </span>,
-    <strong key="name">{item.name}</strong>,
-    categoryLabelById.get(item.categoryId) ?? item.categoryName ?? '—',
-    <strong key="price" style={{ color: 'var(--sb-primary)' }}>
-      {formatMoney(String(item.price))}
-    </strong>,
-    <Badge
-      key="st"
-      value={item.status === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED'}
-      label={item.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}
-    />,
-    <div key="act" style={{ display: 'flex', gap: 6 }}>
-      {canEdit && (
-        <button type="button" className="act-btn act-edit" onClick={() => openEdit(item)}>
-          Sửa
-        </button>
-      )}
-      {canDelete && (
-        <button type="button" className="act-btn act-delete" onClick={() => handleDelete(item)}>
-          Xóa
-        </button>
-      )}
-      {!canEdit && !canDelete && <span className="muted">—</span>}
-    </div>,
-  ]);
+  async function executeBulk(action: BulkAction) {
+    const targets = products.filter((p) => selectedIds.has(String(p.id)));
+    if (targets.length === 0) return;
+
+    setBulkBusy(true);
+    let ok = 0;
+    let fail = 0;
+    try {
+      if (action === 'LOCK') {
+        for (const prod of targets) {
+          try {
+            await updateProductApi(prod.id, { status: 'INACTIVE' });
+            ok += 1;
+          } catch {
+            fail += 1;
+          }
+        }
+        if (ok > 0) notifyApiSuccess(`Đã ngừng bán ${ok} sản phẩm.`);
+        if (fail > 0) notifyApiError(new Error(`Không thể cập nhật ${fail} sản phẩm.`));
+      } else if (action === 'DELETE') {
+        for (const prod of targets) {
+          try {
+            await deleteProductApi(prod.id);
+            ok += 1;
+          } catch {
+            fail += 1;
+          }
+        }
+        if (ok > 0) notifyApiSuccess(`Đã xóa ${ok} sản phẩm.`);
+        if (fail > 0) notifyApiError(new Error(`Không thể xóa ${fail} sản phẩm.`));
+      }
+      setSelectedIds(new Set());
+      setBulkAction('');
+      setReloadKey((k) => k + 1);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  function handleBulkApply() {
+    if (!bulkAction || selectedIds.size === 0 || bulkBusy) return;
+    if (bulkAction === 'DELETE') {
+      setConfirmState({
+        title: 'Xóa nhiều sản phẩm',
+        message: `Bạn có chắc chắn muốn xóa ${selectedIds.size} sản phẩm đã chọn?`,
+        confirmLabel: 'Xóa đã chọn',
+        tone: 'danger',
+        onConfirm: () => executeBulk('DELETE'),
+      });
+    } else {
+      setConfirmState({
+        title: 'Khóa / ngừng bán nhiều sản phẩm',
+        message: `Chuyển ${selectedIds.size} sản phẩm đã chọn sang trạng thái Ngừng bán?`,
+        confirmLabel: 'Xác nhận',
+        tone: 'primary',
+        onConfirm: () => executeBulk('LOCK'),
+      });
+    }
+  }
+
+  const rows = filtered.map((item, idx) => {
+    const idStr = String(item.id);
+    const cells = [
+      <span key="stt" className="muted mono">
+        {idx + 1}
+      </span>,
+      <strong key="name">{item.name}</strong>,
+      categoryLabelById.get(item.categoryId) ?? item.categoryName ?? '—',
+      <strong key="price" style={{ color: 'var(--sb-primary)' }}>
+        {formatMoney(String(item.price))}
+      </strong>,
+      <Badge
+        key="st"
+        value={item.status === 'ACTIVE' ? 'ACTIVE' : 'SUSPENDED'}
+        label={item.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}
+      />,
+      <div key="act" style={{ display: 'flex', gap: 6 }}>
+        {canEdit && (
+          <button type="button" className="act-btn act-edit" onClick={() => openEdit(item)}>
+            Sửa
+          </button>
+        )}
+        {canDelete && (
+          <button type="button" className="act-btn act-delete" onClick={() => handleDelete(item)}>
+            Xóa
+          </button>
+        )}
+        {!canEdit && !canDelete && <span className="muted">—</span>}
+      </div>,
+    ];
+
+    if (canBulk) {
+      cells.unshift(
+        <input
+          key="chk"
+          type="checkbox"
+          className="row-checkbox"
+          aria-label={`Chọn sản phẩm ${item.name}`}
+          checked={selectedIds.has(idStr)}
+          onChange={() => toggleSelectOne(idStr)}
+        />,
+      );
+    }
+    return cells;
+  });
+
+  const headings = [
+    ...(canBulk
+      ? [
+          <input
+            key="all"
+            type="checkbox"
+            className="row-checkbox"
+            aria-label="Chọn tất cả sản phẩm"
+            checked={allVisibleSelected}
+            onChange={toggleSelectAll}
+          />,
+        ]
+      : []),
+    'STT',
+    'Tên sản phẩm',
+    'Danh mục',
+    'Giá bán',
+    'Trạng thái',
+    'Thao tác',
+  ];
 
   return (
     <>
@@ -223,7 +414,47 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
               ))}
             </select>
           </label>
+          <label className="filter-label">
+            Trạng thái
+            <select
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')
+              }
+            >
+              <option value="ALL">Tất cả</option>
+              <option value="ACTIVE">Đang bán</option>
+              <option value="INACTIVE">Ngừng bán</option>
+            </select>
+          </label>
+          <label className="filter-label">
+            Sắp xếp
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(
+                  e.target.value as 'NEWEST' | 'NAME_ASC' | 'PRICE_ASC' | 'PRICE_DESC',
+                )
+              }
+            >
+              <option value="NEWEST">Mặc định</option>
+              <option value="NAME_ASC">Tên A → Z</option>
+              <option value="PRICE_ASC">Giá thấp → cao</option>
+              <option value="PRICE_DESC">Giá cao → thấp</option>
+            </select>
+          </label>
         </div>
+
+        <BulkActionBar
+          selectedCount={selectedIds.size}
+          action={bulkAction}
+          busy={bulkBusy}
+          allowDelete={canDelete}
+          allowLock={canEdit}
+          onActionChange={setBulkAction}
+          onApply={handleBulkApply}
+          onClear={() => setSelectedIds(new Set())}
+        />
 
         {loading ? (
           <div className="load-state" role="status">
@@ -231,35 +462,38 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
           </div>
         ) : (
           <DataTable
-            headings={['STT', 'Tên sản phẩm', 'Danh mục', 'Giá bán', 'Trạng thái', 'Thao tác']}
+            headings={headings}
             rows={rows}
-            empty="Chưa có sản phẩm nào. Hãy tạo danh mục trước rồi thêm sản phẩm."
+            rowKeys={visibleIdStrings}
+            selectedIds={selectedIds}
+            selectable={canBulk}
+            empty="Chưa có sản phẩm nào phù hợp."
           />
         )}
       </section>
 
       {modalOpen && (
-        <div className="detail-backdrop" onClick={() => !saving && setModalOpen(false)}>
+        <div className="detail-backdrop" onClick={() => setModalOpen(false)}>
           <section
             className="detail-panel form-panel"
             role="dialog"
             aria-modal="true"
+            aria-label={editing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}
             onClick={(e) => e.stopPropagation()}
           >
             <button
-              type="button"
               className="close-detail"
-              disabled={saving}
+              type="button"
               onClick={() => setModalOpen(false)}
               aria-label="Đóng"
             >
               ×
             </button>
             <span className="eyebrow">QUẢN LÝ SẢN PHẨM</span>
-            <h2>{editing ? 'Sửa sản phẩm' : 'Thêm sản phẩm mới'}</h2>
+            <h2>{editing ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm mới'}</h2>
             <form onSubmit={handleSubmit} className="student-form">
               <label>
-                Danh mục sản phẩm *
+                Danh mục sản phẩm
                 <select
                   required
                   value={categoryId}
@@ -274,16 +508,17 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
                 </select>
               </label>
               <label>
-                Tên sản phẩm *
+                Tên sản phẩm
                 <input
                   required
+                  maxLength={150}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="vd: Cơm gà xối mỡ, Trà đào cam sả…"
+                  placeholder="vd: Cơm gà xối mỡ, Trà đào…"
                 />
               </label>
               <label>
-                Giá bán (VNĐ) *
+                Giá bán (VND)
                 <input
                   type="number"
                   required

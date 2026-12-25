@@ -13,6 +13,7 @@ export function SettingsPage({ currentUser }: { currentUser: AuthUser | null }) 
   const [settings, setSettings] = useState<PaymentMethodSettings>({
     smartCardWallet: true,
     vietqrSepay: true,
+    cash: true,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -36,7 +37,7 @@ export function SettingsPage({ currentUser }: { currentUser: AuthUser | null }) 
   async function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (saving) return;
-    if (!settings.smartCardWallet && !settings.vietqrSepay) {
+    if (!settings.smartCardWallet && !settings.vietqrSepay && !settings.cash) {
       notifyApiError(new Error('Phải bật ít nhất một phương thức thanh toán.'));
       return;
     }
@@ -90,7 +91,7 @@ export function SettingsPage({ currentUser }: { currentUser: AuthUser | null }) 
             />
             <div>
               <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--sb-text-dark)' }}>
-                Ví thẻ sinh viên (Ký số ECDSA qua ứng dụng)
+                Ví thẻ sinh viên
               </div>
               <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
                 Sinh viên mở ứng dụng Smart Student Card quét mã QR đơn hàng và nhập mã PIN để chip
@@ -127,6 +128,38 @@ export function SettingsPage({ currentUser }: { currentUser: AuthUser | null }) 
               <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
                 Tạo mã QR chuyển khoản ngân hàng trực tiếp cho đơn hàng (phù hợp cho cả khách vãng
                 lai chưa có thẻ). Hệ thống tự động gạch nợ ngay khi SePay báo tiền vào.
+              </div>
+            </div>
+          </label>
+
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 12,
+              padding: '14px 16px',
+              borderRadius: 12,
+              border: '1px solid var(--sb-border)',
+              background: settings.cash ? '#fffbeb' : '#f8fafc',
+              cursor: canEdit ? 'pointer' : 'default',
+            }}
+          >
+            <input
+              type="checkbox"
+              disabled={!canEdit}
+              checked={settings.cash}
+              onChange={(e) =>
+                setSettings((prev) => ({ ...prev, cash: e.target.checked }))
+              }
+              style={{ marginTop: 3, width: 18, height: 18 }}
+            />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 14.5, color: 'var(--sb-text-dark)' }}>
+                Tiền mặt (Thu trực tiếp tại quầy)
+              </div>
+              <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+                Nhân viên thu tiền mặt trực tiếp từ khách hàng và bấm nút xác nhận Đã thanh toán
+                trong chi tiết đơn hàng.
               </div>
             </div>
           </label>

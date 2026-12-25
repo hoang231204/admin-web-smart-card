@@ -331,11 +331,12 @@ export interface AuditEvent {
   description: string;
 }
 
-export type OrderPaymentMethod = 'SMART_CARD_WALLET' | 'VIETQR_SEPAY';
+export type OrderPaymentMethod = 'SMART_CARD_WALLET' | 'VIETQR_SEPAY' | 'CASH';
 
 export interface PaymentMethodSettings {
   smartCardWallet: boolean;
   vietqrSepay: boolean;
+  cash: boolean;
 }
 
 export interface ProductCategoryItem {

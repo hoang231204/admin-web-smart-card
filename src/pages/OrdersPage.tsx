@@ -12,6 +12,7 @@ import type {
 } from '../types/admin';
 import {
   BackendApiError,
+  confirmCashOrderApi,
   createOrderApi,
   getOrderDetailApi,
   getPaymentMethodSettingsApi,
@@ -27,9 +28,12 @@ import { formatDateTime, formatMoney } from '../utils/format';
 import { Badge } from '../components/Badge';
 import { DataTable } from '../components/DataTable';
 import { Pager } from '../components/Pager';
+import { SearchableCombobox } from '../components/SearchableCombobox';
 
 function paymentMethodLabel(method?: OrderPaymentMethod): string {
-  return method === 'VIETQR_SEPAY' ? 'VietQR (SePay)' : 'Ví thẻ SV';
+  if (method === 'VIETQR_SEPAY') return 'VietQR (SePay)';
+  if (method === 'CASH') return 'Tiền mặt';
+  return 'Ví thẻ SV';
 }
 
 export function OrdersPage({
@@ -69,6 +73,7 @@ export function OrdersPage({
   const [paymentSettings, setPaymentSettings] = useState<PaymentMethodSettings>({
     smartCardWallet: true,
     vietqrSepay: true,
+    cash: true,
   });
 
   // Create order modal
@@ -85,11 +90,13 @@ export function OrdersPage({
   const [detailOrder, setDetailOrder] = useState<OrderItemRecord | null>(null);
   const [appQrDataUrl, setAppQrDataUrl] = useState<string>('');
   const [switchingMethod, setSwitchingMethod] = useState(false);
+  const [confirmingCash, setConfirmingCash] = useState(false);
 
   const enabledMethods = useMemo<OrderPaymentMethod[]>(() => {
     const list: OrderPaymentMethod[] = [];
     if (paymentSettings.smartCardWallet) list.push('SMART_CARD_WALLET');
     if (paymentSettings.vietqrSepay) list.push('VIETQR_SEPAY');
+    if (paymentSettings.cash) list.push('CASH');
     return list;
   }, [paymentSettings]);
 
@@ -133,6 +140,28 @@ export function OrdersPage({
     }
     return products.filter((p) => allowedIds.has(p.categoryId));
   }, [products, categories, selectedCategoryId]);
+
+  const studentOptions = useMemo(
+    () =>
+      students.map((s) => ({
+        value: s.studentCode,
+        label: s.fullName,
+        sublabel: s.studentCode,
+        searchText: `${s.studentCode} ${s.fullName} ${s.email ?? ''}`,
+      })),
+    [students],
+  );
+
+  const productOptions = useMemo(
+    () =>
+      filteredProducts.map((p) => ({
+        value: String(p.id),
+        label: p.name,
+        sublabel: formatMoney(String(p.price)),
+        searchText: `${p.name} ${p.categoryName ?? ''}`,
+      })),
+    [filteredProducts],
+  );
 
   const selectedProduct = useMemo(
     () => products.find((p) => String(p.id) === selectedProductId) ?? null,
@@ -186,13 +215,21 @@ export function OrdersPage({
   async function openOrderDetailModal(order: OrderItemRecord) {
     setDetailOrder(order);
     setAppQrDataUrl('');
-    if (order.status === 'PENDING' && order.paymentMethod !== 'VIETQR_SEPAY') {
+    if (
+      order.status === 'PENDING' &&
+      order.paymentMethod !== 'VIETQR_SEPAY' &&
+      order.paymentMethod !== 'CASH'
+    ) {
       void generateAppQr(order);
     }
     try {
       const fresh = await getOrderDetailApi(order.id);
       setDetailOrder(fresh);
-      if (fresh.status === 'PENDING' && fresh.paymentMethod !== 'VIETQR_SEPAY') {
+      if (
+        fresh.status === 'PENDING' &&
+        fresh.paymentMethod !== 'VIETQR_SEPAY' &&
+        fresh.paymentMethod !== 'CASH'
+      ) {
         void generateAppQr(fresh);
       }
     } catch {
@@ -289,7 +326,9 @@ export function OrdersPage({
     setQuantity('1');
     const defaultMethod: OrderPaymentMethod = paymentSettings.smartCardWallet
       ? 'SMART_CARD_WALLET'
-      : 'VIETQR_SEPAY';
+      : paymentSettings.vietqrSepay
+        ? 'VIETQR_SEPAY'
+        : 'CASH';
     setPaymentMethod(defaultMethod);
     setFormOpen(true);
     void loadCatalogAndSettings();
@@ -343,7 +382,7 @@ export function OrdersPage({
       const updated = await updateOrderPaymentMethodApi(detailOrder.id, nextMethod);
       setDetailOrder(updated);
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      if (updated.paymentMethod !== 'VIETQR_SEPAY') {
+      if (updated.paymentMethod === 'SMART_CARD_WALLET') {
         void generateAppQr(updated);
       } else {
         setAppQrDataUrl('');
@@ -353,6 +392,21 @@ export function OrdersPage({
       notifyApiError(err);
     } finally {
       setSwitchingMethod(false);
+    }
+  }
+
+  async function handleConfirmCashPaid() {
+    if (!detailOrder || confirmingCash) return;
+    setConfirmingCash(true);
+    try {
+      const updated = await confirmCashOrderApi(detailOrder.id);
+      setDetailOrder(updated);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      notifyApiSuccess(`Đã xác nhận thu tiền mặt đơn hàng ${updated.orderCode}.`);
+    } catch (err) {
+      notifyApiError(err);
+    } finally {
+      setConfirmingCash(false);
     }
   }
 
@@ -396,8 +450,17 @@ export function OrdersPage({
           fontSize: 12,
           fontWeight: 600,
           background:
-            order.paymentMethod === 'VIETQR_SEPAY' ? '#ecfdf5' : '#eff6ff',
-          color: order.paymentMethod === 'VIETQR_SEPAY' ? '#047857' : '#1d4ed8',
+            order.paymentMethod === 'VIETQR_SEPAY'
+              ? '#ecfdf5'
+              : order.paymentMethod === 'CASH'
+                ? '#fffbeb'
+                : '#eff6ff',
+          color:
+            order.paymentMethod === 'VIETQR_SEPAY'
+              ? '#047857'
+              : order.paymentMethod === 'CASH'
+                ? '#b45309'
+                : '#1d4ed8',
         }}
       >
         {paymentMethodLabel(order.paymentMethod)}
@@ -566,17 +629,15 @@ export function OrdersPage({
             <span className="eyebrow">QUẢN LÝ ĐƠN HÀNG</span>
             <h2>Tạo đơn hàng mới</h2>
             <form onSubmit={handleCreateOrder} className="student-form">
-              <label>
-                Sinh viên (tùy chọn)
-                <select value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-                  <option value="">-- Khách vãng lai (không gắn sinh viên) --</option>
-                  {students.map((s) => (
-                    <option key={s.id} value={s.studentCode}>
-                      {s.studentCode} · {s.fullName}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SearchableCombobox
+                label="Sinh viên (tùy chọn)"
+                placeholder="Gõ mã sinh viên hoặc họ tên để tìm nhanh…"
+                emptySelectedText="Khách vãng lai (không gắn sinh viên)"
+                options={studentOptions}
+                value={studentId}
+                onChange={setStudentId}
+                allowClear
+              />
 
               <label>
                 Danh mục sản phẩm
@@ -596,21 +657,15 @@ export function OrdersPage({
                 </select>
               </label>
 
-              <label>
-                Sản phẩm
-                <select
-                  required
-                  value={selectedProductId}
-                  onChange={(e) => setSelectedProductId(e.target.value)}
-                >
-                  <option value="">-- Chọn sản phẩm --</option>
-                  {filteredProducts.map((p) => (
-                    <option key={p.id} value={String(p.id)}>
-                      {p.name} — {formatMoney(String(p.price))}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SearchableCombobox
+                label="Sản phẩm"
+                placeholder="Gõ tên sản phẩm để tìm nhanh…"
+                options={productOptions}
+                value={selectedProductId}
+                onChange={setSelectedProductId}
+                allowClear
+                disabled={products.length === 0}
+              />
 
               {products.length === 0 && (
                 <p className="muted" style={{ fontSize: 13, margin: '0' }}>
@@ -650,12 +705,17 @@ export function OrdersPage({
                 >
                   {paymentSettings.smartCardWallet && (
                     <option value="SMART_CARD_WALLET">
-                      Ví thẻ sinh viên (Quét QR trên App)
+                      Ví thẻ sinh viên
                     </option>
                   )}
                   {paymentSettings.vietqrSepay && (
                     <option value="VIETQR_SEPAY">
-                      Chuyển khoản trực tiếp VietQR (SePay)
+                      Chuyển khoản trực tiếp
+                    </option>
+                  )}
+                  {paymentSettings.cash && (
+                    <option value="CASH">
+                      Tiền mặt
                     </option>
                   )}
                 </select>
@@ -785,12 +845,17 @@ export function OrdersPage({
                   >
                     {paymentSettings.smartCardWallet && (
                       <option value="SMART_CARD_WALLET">
-                        Ví thẻ sinh viên (Quét QR trên App)
+                        Ví thẻ sinh viên
                       </option>
                     )}
                     {paymentSettings.vietqrSepay && (
                       <option value="VIETQR_SEPAY">
-                        Chuyển khoản trực tiếp VietQR (SePay)
+                        Chuyển khoản trực tiếp
+                      </option>
+                    )}
+                    {paymentSettings.cash && (
+                      <option value="CASH">
+                        Tiền mặt
                       </option>
                     )}
                   </select>
@@ -800,7 +865,37 @@ export function OrdersPage({
 
             {detailOrder.status === 'PENDING' && (
               <div style={{ textAlign: 'center', marginBottom: 14 }}>
-                {detailOrder.paymentMethod === 'VIETQR_SEPAY' ? (
+                {detailOrder.paymentMethod === 'CASH' ? (
+                  <div
+                    style={{
+                      background: '#fffbeb',
+                      border: '1px solid #fde68a',
+                      borderRadius: 12,
+                      padding: '14px 16px',
+                      display: 'grid',
+                      gap: 12,
+                    }}
+                  >
+                    <p style={{ margin: 0, fontSize: 13.5, color: '#92400e', lineHeight: 1.5 }}>
+                      Đơn hàng thanh toán bằng <strong>tiền mặt</strong> tại quầy. Sau khi nhận đủ{' '}
+                      <strong>{formatMoney(String(detailOrder.totalAmount))}</strong> từ khách hàng,
+                      bấm nút bên dưới để xác nhận hoàn tất.
+                    </p>
+                    {canCreateOrder && (
+                      <div>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={confirmingCash}
+                          onClick={() => void handleConfirmCashPaid()}
+                          style={{ background: '#16a34a', borderColor: '#16a34a' }}
+                        >
+                          {confirmingCash ? 'Đang xác nhận…' : 'Đã thanh toán'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : detailOrder.paymentMethod === 'VIETQR_SEPAY' ? (
                   <>
                     <p className="muted" style={{ marginTop: 0, marginBottom: 10, fontSize: 13 }}>
                       Khách hàng mở ứng dụng ngân hàng bất kỳ để quét mã VietQR. Hệ thống tự động
