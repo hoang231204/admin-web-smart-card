@@ -16,10 +16,15 @@ export function safeBigInt(value: string | number | bigint | null | undefined): 
 export const formatMoney = (value: string) =>
   `${new Intl.NumberFormat('vi-VN').format(safeBigInt(value))} ₫`;
 
+const VIETNAM_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
 export const formatDate = (value: string) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'medium',
+    timeZone: VIETNAM_TIMEZONE,
+  }).format(date);
 };
 
 export const formatDateTime = (value: string) => {
@@ -28,7 +33,7 @@ export const formatDateTime = (value: string) => {
   return new Intl.DateTimeFormat('vi-VN', {
     dateStyle: 'medium',
     timeStyle: 'short',
-    timeZone: 'UTC',
+    timeZone: VIETNAM_TIMEZONE,
   }).format(date);
 };
 
@@ -155,8 +160,17 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   ADMIN_WALLET_STATUS: 'Khóa/mở khóa ví',
   ADMIN_WALLET_DELETE: 'Xóa ví',
   ADMIN_ORDER_CREATE: 'Tạo đơn hàng',
+  ADMIN_ORDER_PAYMENT_METHOD: 'Đổi phương thức thanh toán',
+  ADMIN_ORDER_CONFIRM_CASH: 'Xác nhận thu tiền mặt',
   ORDER_CASH_PAID: 'Thu tiền mặt đơn hàng',
   ORDER_VIETQR_PAID: 'Thanh toán đơn hàng VietQR',
+  ADMIN_PRODUCT_CATEGORY_CREATE: 'Thêm danh mục sản phẩm',
+  ADMIN_PRODUCT_CATEGORY_UPDATE: 'Cập nhật danh mục sản phẩm',
+  ADMIN_PRODUCT_CATEGORY_DELETE: 'Xóa danh mục sản phẩm',
+  ADMIN_PRODUCT_CREATE: 'Thêm sản phẩm',
+  ADMIN_PRODUCT_UPDATE: 'Cập nhật sản phẩm',
+  ADMIN_PRODUCT_DELETE: 'Xóa sản phẩm',
+  ADMIN_SETTINGS_UPDATE: 'Cập nhật cấu hình hệ thống',
   ADMIN_PAYMENT_INITIATE: 'Khởi tạo thanh toán',
   ADMIN_PAYMENT_CONFIRM: 'Xác nhận thanh toán',
   ADMIN_USER_CREATE: 'Tạo tài khoản',
@@ -221,11 +235,23 @@ export function getAuditActionLabel(action: string, description = ''): string {
       return 'Cập nhật lớp học';
     }
     if (path.includes('/students')) {
+      if (path.endsWith('/password')) return 'Đổi mật khẩu sinh viên';
       if (path.endsWith('/status')) return 'Khóa/mở khóa sinh viên';
       if (method === 'POST') return 'Thêm sinh viên';
       if (method === 'DELETE') return 'Xóa sinh viên';
       return 'Cập nhật sinh viên';
     }
+    if (path.includes('/product-categories')) {
+      if (method === 'POST') return 'Thêm danh mục sản phẩm';
+      if (method === 'DELETE') return 'Xóa danh mục sản phẩm';
+      return 'Cập nhật danh mục sản phẩm';
+    }
+    if (path.includes('/products')) {
+      if (method === 'POST') return 'Thêm sản phẩm';
+      if (method === 'DELETE') return 'Xóa sản phẩm';
+      return 'Cập nhật sản phẩm';
+    }
+    if (path.includes('/settings')) return 'Cập nhật cấu hình hệ thống';
     if (path.includes('/cards')) {
       if (path.includes('/issue')) return 'Phát hành thẻ';
       if (path.includes('/reissue')) return 'Cấp lại thẻ';
@@ -240,7 +266,11 @@ export function getAuditActionLabel(action: string, description = ''): string {
       if (method === 'DELETE') return 'Xóa ví';
       return 'Cập nhật ví';
     }
-    if (path.includes('/orders')) return 'Tạo đơn hàng';
+    if (path.includes('/orders')) {
+      if (path.endsWith('/confirm-cash')) return 'Xác nhận thu tiền mặt';
+      if (path.endsWith('/payment-method')) return 'Đổi phương thức thanh toán';
+      return 'Tạo đơn hàng';
+    }
     if (path.includes('/roles')) {
       if (path.includes('/permissions')) return 'Cập nhật phân quyền';
       if (method === 'POST' || path.includes('/create')) return 'Tạo nhóm quyền';

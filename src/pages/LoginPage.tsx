@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { AuthUser } from '../types/admin';
-import { loginAdmin, notifyApiError, notifyApiSuccess } from '../services/api';
+import { BackendApiError, loginAdmin, notifyApiError, notifyApiSuccess } from '../services/api';
 import { EyeIcon, EyeOffIcon, LockSolidIcon, UserSolidIcon } from '../components/Icons';
 
 const REMEMBER_USER_KEY = 'ssc_admin_remember_username';
@@ -31,7 +31,18 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (user: AuthUser) => void
       }
       onLoggedIn(user);
     } catch (err) {
-      notifyApiError(err);
+      if (
+        err instanceof BackendApiError &&
+        (err.status === 401 ||
+          err.code === 'INVALID_CREDENTIALS' ||
+          err.code === 'UNAUTHORIZED')
+      ) {
+        const msg = 'Tên đăng nhập hoặc mật khẩu chưa chính xác!';
+        setError(msg);
+        notifyApiError(new Error(msg));
+      } else {
+        notifyApiError(err);
+      }
     } finally {
       setSubmitting(false);
     }
