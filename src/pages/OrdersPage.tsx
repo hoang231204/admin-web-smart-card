@@ -630,9 +630,9 @@ export function OrdersPage({
             <h2>Tạo đơn hàng mới</h2>
             <form onSubmit={handleCreateOrder} className="student-form">
               <SearchableCombobox
-                label="Sinh viên (tùy chọn)"
-                placeholder="Gõ mã sinh viên hoặc họ tên để tìm nhanh…"
-                emptySelectedText="Khách vãng lai (không gắn sinh viên)"
+                label="Sinh viên"
+                placeholder="Nhập mã sinh viên hoặc họ tên…"
+                emptySelectedText="Khách vãng lai"
                 options={studentOptions}
                 value={studentId}
                 onChange={setStudentId}
