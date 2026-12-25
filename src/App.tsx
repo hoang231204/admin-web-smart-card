@@ -68,7 +68,7 @@ interface NavItem {
   id: AdminSection;
   path: string;
   label: string;
-  group: 'main' | 'manage' | 'transaction' | 'attendance' | 'system';
+  group: 'main' | 'manage' | 'product' | 'transaction' | 'attendance' | 'system';
   requiredPermission?: string;
   icon: (props: { className?: string }) => ReactNode;
 }
@@ -132,17 +132,17 @@ const NAV_ITEMS: NavItem[] = [
   {
     id: 'categories',
     path: '/product-categories',
-    label: 'Danh mục SP',
-    group: 'transaction',
-    requiredPermission: 'order_view',
+    label: 'Danh mục',
+    group: 'product',
+    requiredPermission: 'product_category_view',
     icon: (p) => <DashboardIcon {...p} />,
   },
   {
     id: 'products',
     path: '/products',
     label: 'Sản phẩm',
-    group: 'transaction',
-    requiredPermission: 'order_view',
+    group: 'product',
+    requiredPermission: 'product_view',
     icon: (p) => <CardIcon {...p} />,
   },
   {
@@ -198,7 +198,7 @@ const NAV_ITEMS: NavItem[] = [
     path: '/settings',
     label: 'Cấu hình',
     group: 'system',
-    requiredPermission: 'role_view',
+    requiredPermission: 'setting_view',
     icon: (p) => <ShieldIcon {...p} />,
   },
 ];
@@ -963,6 +963,7 @@ export default function App() {
   };
 
   const manageNavItems = visibleNavItems.filter((item) => item.group === 'manage');
+  const productNavItems = visibleNavItems.filter((item) => item.group === 'product');
   const transactionNavItems = visibleNavItems.filter((item) => item.group === 'transaction');
   const attendanceNavItems = visibleNavItems.filter((item) => item.group === 'attendance');
   const systemNavItems = visibleNavItems.filter((item) => item.group === 'system');
@@ -1003,6 +1004,13 @@ export default function App() {
               <hr className="sidebar-divider" />
               <div className="side-caption">QUẢN LÝ</div>
               {renderNavGroup('manage')}
+            </>
+          )}
+          {productNavItems.length > 0 && (
+            <>
+              <hr className="sidebar-divider" />
+              <div className="side-caption">QUẢN LÝ SẢN PHẨM</div>
+              {renderNavGroup('product')}
             </>
           )}
           {transactionNavItems.length > 0 && (
@@ -1101,9 +1109,9 @@ export default function App() {
           ) : data && section === 'attendance' ? (
             <AttendancePage key={attendanceResetKey} currentUser={authUser} />
           ) : data && section === 'categories' ? (
-            <ProductCategoriesPage />
+            <ProductCategoriesPage currentUser={authUser} />
           ) : data && section === 'products' ? (
-            <ProductsPage />
+            <ProductsPage currentUser={authUser} />
           ) : data && section === 'orders' ? (
             <OrdersPage
               students={data.students}
@@ -1115,7 +1123,7 @@ export default function App() {
           ) : data && section === 'roles' ? (
             <RolesPage currentUser={authUser} />
           ) : data && section === 'settings' ? (
-            <SettingsPage />
+            <SettingsPage currentUser={authUser} />
           ) : data ? (
             <section className="panel table-panel">
               <div className="panel-head">

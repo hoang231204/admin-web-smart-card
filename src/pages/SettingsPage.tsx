@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { PaymentMethodSettings } from '../types/admin';
+import type { AuthUser, PaymentMethodSettings } from '../types/admin';
 import {
   getPaymentMethodSettingsApi,
+  hasPermission,
   notifyApiError,
   notifyApiSuccess,
   updatePaymentMethodSettingsApi,
 } from '../services/api';
 
-export function SettingsPage() {
+export function SettingsPage({ currentUser }: { currentUser: AuthUser | null }) {
+  const canEdit = hasPermission(currentUser, 'setting_edit');
   const [settings, setSettings] = useState<PaymentMethodSettings>({
     smartCardWallet: true,
     vietqrSepay: true,
@@ -79,6 +81,7 @@ export function SettingsPage() {
           >
             <input
               type="checkbox"
+              disabled={!canEdit}
               checked={settings.smartCardWallet}
               onChange={(e) =>
                 setSettings((prev) => ({ ...prev, smartCardWallet: e.target.checked }))
@@ -110,6 +113,7 @@ export function SettingsPage() {
           >
             <input
               type="checkbox"
+              disabled={!canEdit}
               checked={settings.vietqrSepay}
               onChange={(e) =>
                 setSettings((prev) => ({ ...prev, vietqrSepay: e.target.checked }))
@@ -127,11 +131,13 @@ export function SettingsPage() {
             </div>
           </label>
 
-          <div className="form-actions" style={{ justifyContent: 'flex-start', marginTop: 6 }}>
-            <button type="submit" className="primary-button" disabled={saving}>
-              {saving ? 'Đang lưu…' : 'Lưu cấu hình'}
-            </button>
-          </div>
+          {canEdit && (
+            <div className="form-actions" style={{ justifyContent: 'flex-start', marginTop: 6 }}>
+              <button type="submit" className="primary-button" disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu cấu hình'}
+              </button>
+            </div>
+          )}
         </form>
       )}
     </section>

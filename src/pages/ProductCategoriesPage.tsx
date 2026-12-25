@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { ProductCategoryItem } from '../types/admin';
+import type { AuthUser, ProductCategoryItem } from '../types/admin';
 import {
   createProductCategoryApi,
   deleteProductCategoryApi,
+  hasPermission,
   listProductCategoriesApi,
   notifyApiError,
   notifyApiSuccess,
@@ -45,7 +46,10 @@ function buildCategoryTreeFlat(items: ProductCategoryItem[]): FlattenedCategory[
   return out;
 }
 
-export function ProductCategoriesPage() {
+export function ProductCategoriesPage({ currentUser }: { currentUser: AuthUser | null }) {
+  const canCreate = hasPermission(currentUser, 'product_category_create');
+  const canEdit = hasPermission(currentUser, 'product_category_edit');
+  const canDelete = hasPermission(currentUser, 'product_category_delete');
   const [categories, setCategories] = useState<ProductCategoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -175,19 +179,26 @@ export function ProductCategoriesPage() {
       label={item.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm ẩn'}
     />,
     <div key="act" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-      <button
-        type="button"
-        className="act-btn act-detail"
-        onClick={() => openCreate(item.id)}
-      >
-        + Danh mục con
-      </button>
-      <button type="button" className="act-btn act-edit" onClick={() => openEdit(item)}>
-        Sửa
-      </button>
-      <button type="button" className="act-btn act-delete" onClick={() => handleDelete(item)}>
-        Xóa
-      </button>
+      {canCreate && (
+        <button
+          type="button"
+          className="act-btn act-detail"
+          onClick={() => openCreate(item.id)}
+        >
+          + Danh mục con
+        </button>
+      )}
+      {canEdit && (
+        <button type="button" className="act-btn act-edit" onClick={() => openEdit(item)}>
+          Sửa
+        </button>
+      )}
+      {canDelete && (
+        <button type="button" className="act-btn act-delete" onClick={() => handleDelete(item)}>
+          Xóa
+        </button>
+      )}
+      {!canCreate && !canEdit && !canDelete && <span className="muted">—</span>}
     </div>,
   ]);
 
@@ -200,9 +211,11 @@ export function ProductCategoriesPage() {
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{categories.length} danh mục</span>
-            <button type="button" className="primary-button" onClick={() => openCreate()}>
-              + Thêm danh mục
-            </button>
+            {canCreate && (
+              <button type="button" className="primary-button" onClick={() => openCreate()}>
+                + Thêm danh mục
+              </button>
+            )}
           </div>
         </div>
 

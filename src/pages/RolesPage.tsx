@@ -74,6 +74,24 @@ const PERMISSION_GROUPS: {
     ],
   },
   {
+    title: 'Quản lý Danh mục sản phẩm',
+    items: [
+      { key: 'product_category_view', label: 'Xem danh sách danh mục sản phẩm' },
+      { key: 'product_category_create', label: 'Thêm mới danh mục sản phẩm' },
+      { key: 'product_category_edit', label: 'Sửa danh mục sản phẩm' },
+      { key: 'product_category_delete', label: 'Xóa danh mục sản phẩm' },
+    ],
+  },
+  {
+    title: 'Quản lý Sản phẩm',
+    items: [
+      { key: 'product_view', label: 'Xem danh sách sản phẩm' },
+      { key: 'product_create', label: 'Thêm mới sản phẩm' },
+      { key: 'product_edit', label: 'Sửa sản phẩm' },
+      { key: 'product_delete', label: 'Xóa sản phẩm' },
+    ],
+  },
+  {
     title: 'Ví, Đơn hàng & Giao dịch',
     items: [
       { key: 'wallet_view', label: 'Xem danh sách ví sinh viên' },
@@ -88,7 +106,7 @@ const PERMISSION_GROUPS: {
     ],
   },
   {
-    title: 'Hệ thống (Audit, Tài khoản, Phân quyền)',
+    title: 'Hệ thống (Audit, Tài khoản, Phân quyền, Cấu hình)',
     items: [
       { key: 'apdu_log_view', label: 'Xem nhật ký Audit' },
       { key: 'user_view', label: 'Xem danh sách tài khoản' },
@@ -99,6 +117,8 @@ const PERMISSION_GROUPS: {
       { key: 'role_create', label: 'Tạo nhóm quyền mới' },
       { key: 'role_edit', label: 'Chỉnh sửa phân quyền' },
       { key: 'role_delete', label: 'Xóa nhóm quyền' },
+      { key: 'setting_view', label: 'Xem cấu hình hệ thống' },
+      { key: 'setting_edit', label: 'Thay đổi cấu hình hệ thống' },
     ],
   },
 ];

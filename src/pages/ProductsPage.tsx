@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { ProductCategoryItem, ProductItem } from '../types/admin';
+import type { AuthUser, ProductCategoryItem, ProductItem } from '../types/admin';
 import {
   createProductApi,
   deleteProductApi,
+  hasPermission,
   listProductCategoriesApi,
   listProductsApi,
   notifyApiError,
@@ -14,7 +15,10 @@ import { Badge } from '../components/Badge';
 import { ConfirmModal, type ConfirmDialogState } from '../components/ConfirmModal';
 import { DataTable } from '../components/DataTable';
 
-export function ProductsPage() {
+export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) {
+  const canCreate = hasPermission(currentUser, 'product_create');
+  const canEdit = hasPermission(currentUser, 'product_edit');
+  const canDelete = hasPermission(currentUser, 'product_delete');
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [categories, setCategories] = useState<ProductCategoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -165,12 +169,17 @@ export function ProductsPage() {
       label={item.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}
     />,
     <div key="act" style={{ display: 'flex', gap: 6 }}>
-      <button type="button" className="act-btn act-edit" onClick={() => openEdit(item)}>
-        Sửa
-      </button>
-      <button type="button" className="act-btn act-delete" onClick={() => handleDelete(item)}>
-        Xóa
-      </button>
+      {canEdit && (
+        <button type="button" className="act-btn act-edit" onClick={() => openEdit(item)}>
+          Sửa
+        </button>
+      )}
+      {canDelete && (
+        <button type="button" className="act-btn act-delete" onClick={() => handleDelete(item)}>
+          Xóa
+        </button>
+      )}
+      {!canEdit && !canDelete && <span className="muted">—</span>}
     </div>,
   ]);
 
@@ -183,9 +192,11 @@ export function ProductsPage() {
           </div>
           <div className="panel-head-actions">
             <span className="quiet-pill">{filtered.length} sản phẩm</span>
-            <button type="button" className="primary-button" onClick={openCreate}>
-              + Thêm sản phẩm
-            </button>
+            {canCreate && (
+              <button type="button" className="primary-button" onClick={openCreate}>
+                + Thêm sản phẩm
+              </button>
+            )}
           </div>
         </div>
 
