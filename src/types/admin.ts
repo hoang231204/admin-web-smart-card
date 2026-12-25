@@ -333,6 +333,7 @@ export interface OrderItemRecord {
   orderCode: string;
   staffId: number;
   studentId: string | null;
+  studentName?: string | null;
   totalAmount: number;
   description: string | null;
   status: 'PENDING' | 'PAID' | 'CANCELLED';

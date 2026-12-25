@@ -161,16 +161,35 @@ export function OrdersPage({
     }
   }
 
+  function resolveOrderStudent(order: OrderItemRecord): { code: string; name: string } {
+    const rawId = order.studentId?.trim();
+    if (!rawId) {
+      return { code: '—', name: 'Khách vãng lai' };
+    }
+    const upper = rawId.toUpperCase();
+    const owner =
+      studentsById.get(rawId) ??
+      students.find(
+        (s) =>
+          s.id.toUpperCase() === upper ||
+          s.studentCode.toUpperCase() === upper,
+      );
+    return {
+      code: owner?.studentCode ?? rawId,
+      name: owner?.fullName ?? order.studentName ?? rawId,
+    };
+  }
+
   const rows = orders.map((order) => {
-    const owner = order.studentId ? studentsById.get(order.studentId) : undefined;
+    const resolved = resolveOrderStudent(order);
     return [
       <span key="code" className="mono">
         {order.orderCode}
       </span>,
       <span key="scode" className="mono">
-        {owner?.studentCode ?? order.studentId ?? '—'}
+        {resolved.code}
       </span>,
-      owner ? owner.fullName : 'Khách vãng lai',
+      resolved.name,
       order.description || '—',
       formatMoney(String(order.totalAmount)),
       <Badge
@@ -462,11 +481,7 @@ export function OrdersPage({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <span className="muted">Sinh viên:</span>
-                <strong>
-                  {qrOrder.order.studentId
-                    ? (studentsById.get(qrOrder.order.studentId)?.fullName ?? qrOrder.order.studentId)
-                    : 'Khách vãng lai'}
-                </strong>
+                <strong>{resolveOrderStudent(qrOrder.order).name}</strong>
               </div>
               {qrOrder.order.description && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
