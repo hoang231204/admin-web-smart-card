@@ -10,12 +10,15 @@ export type AdminSection =
   | 'rooms'
   | 'faculties'
   | 'attendance'
+  | 'categories'
+  | 'products'
   | 'wallets'
   | 'orders'
   | 'transactions'
   | 'security'
   | 'accounts'
-  | 'roles';
+  | 'roles'
+  | 'settings';
 
 export interface AuthUser {
   id: number;
@@ -328,6 +331,36 @@ export interface AuditEvent {
   description: string;
 }
 
+export type OrderPaymentMethod = 'SMART_CARD_WALLET' | 'VIETQR_SEPAY';
+
+export interface PaymentMethodSettings {
+  smartCardWallet: boolean;
+  vietqrSepay: boolean;
+}
+
+export interface ProductCategoryItem {
+  id: number;
+  name: string;
+  parentId: number | null;
+  parentName?: string | null;
+  status: 'ACTIVE' | 'INACTIVE';
+  productCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ProductItem {
+  id: number;
+  categoryId: number;
+  categoryName?: string;
+  parentCategoryName?: string | null;
+  name: string;
+  price: number;
+  status: 'ACTIVE' | 'INACTIVE';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface OrderItemRecord {
   id: number;
   orderCode: string;
@@ -337,6 +370,16 @@ export interface OrderItemRecord {
   totalAmount: number;
   description: string | null;
   status: 'PENDING' | 'PAID' | 'CANCELLED';
+  paymentMethod?: OrderPaymentMethod;
+  productId?: number | null;
+  quantity?: number;
+  vietqrRef?: string | null;
+  vietqrTransferContent?: string | null;
+  vietqrUrl?: string | null;
+  vietqrBankId?: string | null;
+  vietqrAccountNo?: string | null;
+  vietqrAccountName?: string | null;
+  paidAt?: string | null;
   createdAt: string;
   updatedAt?: string;
 }

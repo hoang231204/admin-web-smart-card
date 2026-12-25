@@ -57,8 +57,11 @@ import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { ProductCategoriesPage } from './pages/ProductCategoriesPage';
+import { ProductsPage } from './pages/ProductsPage';
 import { RolesPage } from './pages/RolesPage';
 import { RoomsPage } from './pages/RoomsPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { TeachersPage } from './pages/TeachersPage';
 
 interface NavItem {
@@ -127,6 +130,22 @@ const NAV_ITEMS: NavItem[] = [
     icon: (p) => <AttendanceIcon {...p} />,
   },
   {
+    id: 'categories',
+    path: '/product-categories',
+    label: 'Danh mục SP',
+    group: 'transaction',
+    requiredPermission: 'order_view',
+    icon: (p) => <DashboardIcon {...p} />,
+  },
+  {
+    id: 'products',
+    path: '/products',
+    label: 'Sản phẩm',
+    group: 'transaction',
+    requiredPermission: 'order_view',
+    icon: (p) => <CardIcon {...p} />,
+  },
+  {
     id: 'wallets',
     path: '/wallets',
     label: 'Ví sinh viên',
@@ -170,6 +189,14 @@ const NAV_ITEMS: NavItem[] = [
     id: 'roles',
     path: '/roles',
     label: 'Phân quyền',
+    group: 'system',
+    requiredPermission: 'role_view',
+    icon: (p) => <ShieldIcon {...p} />,
+  },
+  {
+    id: 'settings',
+    path: '/settings',
+    label: 'Cấu hình',
     group: 'system',
     requiredPermission: 'role_view',
     icon: (p) => <ShieldIcon {...p} />,
@@ -612,6 +639,8 @@ export default function App() {
       count = result.total;
       rowKeys = result.items.map((item) => item.id);
       const allChecked = rowKeys.length > 0 && rowKeys.every((id) => selectedIds.has(id));
+      const showStudentCardColumn =
+        authUser?.role !== 'OPERATOR' && hasPermission(authUser, 'card_view');
       headings = [
         ...(sectionSelectable
           ? [
@@ -630,7 +659,7 @@ export default function App() {
         'Email',
         'Khoa',
         'Trạng thái',
-        'Thẻ',
+        ...(showStudentCardColumn ? ['Thẻ'] : []),
         'Ngày tạo',
         'Thao tác',
       ];
@@ -652,7 +681,9 @@ export default function App() {
         item.email,
         item.faculty,
         <Badge key="s" value={item.status} />,
-        <Badge key="c" value={currentCardByStudent.get(item.id)?.status ?? 'PENDING'} />,
+        ...(showStudentCardColumn
+          ? [<Badge key="c" value={currentCardByStudent.get(item.id)?.status ?? 'PENDING'} />]
+          : []),
         formatDate(item.createdAt),
         <RowActions
           key="act"
@@ -1069,6 +1100,10 @@ export default function App() {
             <FacultiesPage currentUser={authUser} />
           ) : data && section === 'attendance' ? (
             <AttendancePage key={attendanceResetKey} currentUser={authUser} />
+          ) : data && section === 'categories' ? (
+            <ProductCategoriesPage />
+          ) : data && section === 'products' ? (
+            <ProductsPage />
           ) : data && section === 'orders' ? (
             <OrdersPage
               students={data.students}
@@ -1079,6 +1114,8 @@ export default function App() {
             <AccountsPage currentUser={authUser} />
           ) : data && section === 'roles' ? (
             <RolesPage currentUser={authUser} />
+          ) : data && section === 'settings' ? (
+            <SettingsPage />
           ) : data ? (
             <section className="panel table-panel">
               <div className="panel-head">

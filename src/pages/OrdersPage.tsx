@@ -1,18 +1,36 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
-import type { AuthUser, OrderItemRecord, ServerPageMeta, Student } from '../types/admin';
+import type {
+  AuthUser,
+  OrderItemRecord,
+  OrderPaymentMethod,
+  PaymentMethodSettings,
+  ProductCategoryItem,
+  ProductItem,
+  ServerPageMeta,
+  Student,
+} from '../types/admin';
 import {
   BackendApiError,
   createOrderApi,
+  getOrderDetailApi,
+  getPaymentMethodSettingsApi,
   hasPermission,
   listOrdersApi,
+  listProductCategoriesApi,
+  listProductsApi,
   notifyApiError,
   notifyApiSuccess,
+  updateOrderPaymentMethodApi,
 } from '../services/api';
 import { formatDateTime, formatMoney } from '../utils/format';
 import { Badge } from '../components/Badge';
 import { DataTable } from '../components/DataTable';
 import { Pager } from '../components/Pager';
+
+function paymentMethodLabel(method?: OrderPaymentMethod): string {
+  return method === 'VIETQR_SEPAY' ? 'VietQR (SePay)' : 'Ví thẻ SV';
+}
 
 export function OrdersPage({
   students,
@@ -45,21 +63,109 @@ export function OrdersPage({
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Catalog & Payment Method Settings
+  const [categories, setCategories] = useState<ProductCategoryItem[]>([]);
+  const [products, setProducts] = useState<ProductItem[]>([]);
+  const [paymentSettings, setPaymentSettings] = useState<PaymentMethodSettings>({
+    smartCardWallet: true,
+    vietqrSepay: true,
+  });
+
   // Create order modal
   const [formOpen, setFormOpen] = useState(false);
   const [studentId, setStudentId] = useState('');
-  const [amount, setAmount] = useState('35000');
-  const [description, setDescription] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState('');
+  const [selectedProductId, setSelectedProductId] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>('SMART_CARD_WALLET');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
-  // Order QR modal
-  const [qrOrder, setQrOrder] = useState<{
-    order: OrderItemRecord;
-    dataUrl: string;
-  } | null>(null);
+  // Order Detail modal
+  const [detailOrder, setDetailOrder] = useState<OrderItemRecord | null>(null);
+  const [appQrDataUrl, setAppQrDataUrl] = useState<string>('');
+  const [switchingMethod, setSwitchingMethod] = useState(false);
 
-  async function openOrderQrModal(order: OrderItemRecord) {
+  const enabledMethods = useMemo<OrderPaymentMethod[]>(() => {
+    const list: OrderPaymentMethod[] = [];
+    if (paymentSettings.smartCardWallet) list.push('SMART_CARD_WALLET');
+    if (paymentSettings.vietqrSepay) list.push('VIETQR_SEPAY');
+    return list;
+  }, [paymentSettings]);
+
+  const categoriesById = useMemo(() => {
+    const map = new Map<number, ProductCategoryItem>();
+    for (const c of categories) map.set(c.id, c);
+    return map;
+  }, [categories]);
+
+  const categoryOptions = useMemo(() => {
+    function buildPath(cat: ProductCategoryItem): string {
+      const names: string[] = [cat.name];
+      let cur = cat.parentId ? categoriesById.get(cat.parentId) : undefined;
+      let guard = 0;
+      while (cur && guard < 10) {
+        names.unshift(cur.name);
+        cur = cur.parentId ? categoriesById.get(cur.parentId) : undefined;
+        guard += 1;
+      }
+      return names.join(' → ');
+    }
+    return categories
+      .map((cat) => ({ id: cat.id, label: buildPath(cat) }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+  }, [categories, categoriesById]);
+
+  // Include products in selectedCategoryId AND all descendant categories
+  const filteredProducts = useMemo(() => {
+    if (!selectedCategoryId) return products;
+    const rootId = Number(selectedCategoryId);
+    const allowedIds = new Set<number>([rootId]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const c of categories) {
+        if (c.parentId !== null && allowedIds.has(c.parentId) && !allowedIds.has(c.id)) {
+          allowedIds.add(c.id);
+          added = true;
+        }
+      }
+    }
+    return products.filter((p) => allowedIds.has(p.categoryId));
+  }, [products, categories, selectedCategoryId]);
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => String(p.id) === selectedProductId) ?? null,
+    [products, selectedProductId],
+  );
+
+  const parsedQuantity = useMemo(() => {
+    const n = Number(quantity);
+    return Number.isInteger(n) && n > 0 ? n : 1;
+  }, [quantity]);
+
+  const computedTotalAmount = selectedProduct ? selectedProduct.price * parsedQuantity : 0;
+
+  async function loadCatalogAndSettings() {
+    try {
+      const [cats, prods, settings] = await Promise.all([
+        listProductCategoriesApi({ status: 'ACTIVE' }),
+        listProductsApi({ status: 'ACTIVE' }),
+        getPaymentMethodSettingsApi(),
+      ]);
+      setCategories(cats);
+      setProducts(prods);
+      setPaymentSettings(settings);
+    } catch {
+      // Keep defaults if catalog or settings fail silently on background fetch
+    }
+  }
+
+  useEffect(() => {
+    void loadCatalogAndSettings();
+  }, []);
+
+  async function generateAppQr(order: OrderItemRecord) {
     try {
       const payload = JSON.stringify({
         type: 'SMART_CARD_ORDER',
@@ -67,15 +173,63 @@ export function OrdersPage({
         orderCode: order.orderCode,
       });
       const dataUrl = await QRCode.toDataURL(payload, {
-        width: 260,
+        width: 240,
         margin: 2,
         errorCorrectionLevel: 'M',
       });
-      setQrOrder({ order, dataUrl });
-    } catch (err) {
-      notifyApiError(err);
+      setAppQrDataUrl(dataUrl);
+    } catch {
+      setAppQrDataUrl('');
     }
   }
+
+  async function openOrderDetailModal(order: OrderItemRecord) {
+    setDetailOrder(order);
+    setAppQrDataUrl('');
+    if (order.status === 'PENDING' && order.paymentMethod !== 'VIETQR_SEPAY') {
+      void generateAppQr(order);
+    }
+    try {
+      const fresh = await getOrderDetailApi(order.id);
+      setDetailOrder(fresh);
+      if (fresh.status === 'PENDING' && fresh.paymentMethod !== 'VIETQR_SEPAY') {
+        void generateAppQr(fresh);
+      }
+    } catch {
+      // Keep initial row data
+    }
+  }
+
+  // Auto-poll order status while detail modal is open on a PENDING order
+  useEffect(() => {
+    if (!detailOrder || detailOrder.status !== 'PENDING') return;
+    const orderId = detailOrder.id;
+    let cancelled = false;
+
+    const timer = window.setInterval(() => {
+      void getOrderDetailApi(orderId)
+        .then((fresh) => {
+          if (cancelled) return;
+          if (fresh.status !== 'PENDING') {
+            setDetailOrder(fresh);
+            setOrders((prev) => prev.map((o) => (o.id === fresh.id ? fresh : o)));
+            if (fresh.status === 'PAID') {
+              notifyApiSuccess(
+                `Đơn hàng ${fresh.orderCode} đã thanh toán thành công (${paymentMethodLabel(fresh.paymentMethod)}).`,
+              );
+            }
+          }
+        })
+        .catch(() => {
+          // Ignore transient polling errors
+        });
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [detailOrder?.id, detailOrder?.status]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -127,12 +281,35 @@ export function OrdersPage({
     return () => controller.abort();
   }, [page, perPage, debouncedSearch, statusFilter, fromDate, toDate, sort, reloadKey]);
 
+  function openCreateOrderModal() {
+    setFormError('');
+    setStudentId('');
+    setSelectedCategoryId('');
+    setSelectedProductId('');
+    setQuantity('1');
+    const defaultMethod: OrderPaymentMethod = paymentSettings.smartCardWallet
+      ? 'SMART_CARD_WALLET'
+      : 'VIETQR_SEPAY';
+    setPaymentMethod(defaultMethod);
+    setFormOpen(true);
+    void loadCatalogAndSettings();
+  }
+
   async function handleCreateOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    const parsedAmount = Number(amount);
-    if (!Number.isInteger(parsedAmount) || parsedAmount <= 0) {
-      setFormError('Số tiền phải là số nguyên dương.');
+
+    if (!selectedProduct) {
+      setFormError('Vui lòng chọn sản phẩm.');
+      return;
+    }
+    const qty = Number(quantity);
+    if (!Number.isInteger(qty) || qty <= 0) {
+      setFormError('Số lượng phải là số nguyên dương.');
+      return;
+    }
+    if (!enabledMethods.includes(paymentMethod)) {
+      setFormError('Phương thức thanh toán này đang bị tắt trong Cấu hình.');
       return;
     }
 
@@ -141,23 +318,41 @@ export function OrdersPage({
     try {
       const created = await createOrderApi({
         studentId: studentId || null,
-        amount: parsedAmount,
-        description: description.trim() || undefined,
+        productId: selectedProduct.id,
+        quantity: qty,
+        paymentMethod,
       });
       setFormOpen(false);
-      setStudentId('');
-      setAmount('35000');
-      setDescription('');
       notifyApiSuccess(
         `Đã tạo đơn hàng ${created.orderCode} (${formatMoney(String(created.totalAmount))}).`,
       );
       setPage(1);
       setReloadKey((k) => k + 1);
-      void openOrderQrModal(created);
+      void openOrderDetailModal(created);
     } catch (err) {
       notifyApiError(err);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSwitchPaymentMethod(nextMethod: OrderPaymentMethod) {
+    if (!detailOrder || switchingMethod || detailOrder.paymentMethod === nextMethod) return;
+    setSwitchingMethod(true);
+    try {
+      const updated = await updateOrderPaymentMethodApi(detailOrder.id, nextMethod);
+      setDetailOrder(updated);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      if (updated.paymentMethod !== 'VIETQR_SEPAY') {
+        void generateAppQr(updated);
+      } else {
+        setAppQrDataUrl('');
+      }
+      notifyApiSuccess(`Đã chuyển sang phương thức ${paymentMethodLabel(updated.paymentMethod)}.`);
+    } catch (err) {
+      notifyApiError(err);
+    } finally {
+      setSwitchingMethod(false);
     }
   }
 
@@ -192,26 +387,35 @@ export function OrdersPage({
       resolved.name,
       order.description || '—',
       formatMoney(String(order.totalAmount)),
+      <span
+        key="pm"
+        style={{
+          display: 'inline-block',
+          padding: '2px 8px',
+          borderRadius: 999,
+          fontSize: 12,
+          fontWeight: 600,
+          background:
+            order.paymentMethod === 'VIETQR_SEPAY' ? '#ecfdf5' : '#eff6ff',
+          color: order.paymentMethod === 'VIETQR_SEPAY' ? '#047857' : '#1d4ed8',
+        }}
+      >
+        {paymentMethodLabel(order.paymentMethod)}
+      </span>,
       <Badge
         key="st"
         value={order.status}
         label={order.status === 'PENDING' ? 'Chờ thanh toán' : undefined}
       />,
       formatDateTime(order.createdAt),
-      order.status === 'PENDING' ? (
-        <button
-          key="qr"
-          type="button"
-          className="act-btn act-detail"
-          onClick={() => void openOrderQrModal(order)}
-        >
-          Mã QR
-        </button>
-      ) : (
-        <span key="qr" className="muted">
-          —
-        </span>
-      ),
+      <button
+        key="detail"
+        type="button"
+        className="act-btn act-detail"
+        onClick={() => void openOrderDetailModal(order)}
+      >
+        Chi tiết
+      </button>,
     ];
   });
 
@@ -228,10 +432,7 @@ export function OrdersPage({
               <button
                 type="button"
                 className="primary-button"
-                onClick={() => {
-                  setFormError('');
-                  setFormOpen(true);
-                }}
+                onClick={openCreateOrderModal}
               >
                 + Tạo đơn hàng
               </button>
@@ -251,7 +452,7 @@ export function OrdersPage({
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Mã đơn, mô tả…"
+              placeholder="Mã đơn, sản phẩm…"
             />
           </label>
           <label className="filter-label">
@@ -318,8 +519,9 @@ export function OrdersPage({
               'Mã đơn',
               'Mã sinh viên',
               'Sinh viên',
-              'Nội dung',
+              'Sản phẩm',
               'Số tiền',
+              'Phương thức',
               'Trạng thái',
               'Thời gian',
               'Thao tác',
@@ -367,7 +569,7 @@ export function OrdersPage({
               <label>
                 Sinh viên (tùy chọn)
                 <select value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-                  <option value="">-- Không gắn sinh viên trước --</option>
+                  <option value="">-- Khách vãng lai (không gắn sinh viên) --</option>
                   {students.map((s) => (
                     <option key={s.id} value={s.studentCode}>
                       {s.studentCode} · {s.fullName}
@@ -375,26 +577,96 @@ export function OrdersPage({
                   ))}
                 </select>
               </label>
+
               <label>
-                Số tiền (VND)
-                <input
-                  type="number"
+                Danh mục sản phẩm
+                <select
+                  value={selectedCategoryId}
+                  onChange={(e) => {
+                    setSelectedCategoryId(e.target.value);
+                    setSelectedProductId('');
+                  }}
+                >
+                  <option value="">-- Tất cả danh mục --</option>
+                  {categoryOptions.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Sản phẩm
+                <select
                   required
-                  min={1000}
-                  step={1000}
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                />
+                  value={selectedProductId}
+                  onChange={(e) => setSelectedProductId(e.target.value)}
+                >
+                  <option value="">-- Chọn sản phẩm --</option>
+                  {filteredProducts.map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.name} — {formatMoney(String(p.price))}
+                    </option>
+                  ))}
+                </select>
               </label>
+
+              {products.length === 0 && (
+                <p className="muted" style={{ fontSize: 13, margin: '0' }}>
+                  Chưa có sản phẩm nào đang hoạt động. Vui lòng tạo Danh mục và Sản phẩm trước.
+                </p>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <label>
+                  Số lượng
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={999}
+                    step={1}
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Thành tiền (tự động)
+                  <input
+                    readOnly
+                    value={selectedProduct ? formatMoney(String(computedTotalAmount)) : '0 ₫'}
+                    style={{ background: '#f8fafc', fontWeight: 700, color: 'var(--sb-primary)' }}
+                  />
+                </label>
+              </div>
+
               <label>
-                Nội dung / Mô tả
-                <input
-                  maxLength={255}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="vd: Cơm trưa căn tin"
-                />
+                Phương thức thanh toán
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as OrderPaymentMethod)}
+                  disabled={enabledMethods.length === 0}
+                >
+                  {paymentSettings.smartCardWallet && (
+                    <option value="SMART_CARD_WALLET">
+                      Ví thẻ sinh viên (Quét QR trên App)
+                    </option>
+                  )}
+                  {paymentSettings.vietqrSepay && (
+                    <option value="VIETQR_SEPAY">
+                      Chuyển khoản trực tiếp VietQR (SePay)
+                    </option>
+                  )}
+                </select>
               </label>
+
+              {enabledMethods.length === 0 && (
+                <p className="form-error" role="alert">
+                  Tất cả phương thức thanh toán đang bị tắt trong Cấu hình.
+                </p>
+              )}
+
               {formError && (
                 <p className="form-error" role="alert">
                   {formError}
@@ -409,7 +681,11 @@ export function OrdersPage({
                 >
                   Hủy
                 </button>
-                <button type="submit" className="primary-button" disabled={saving}>
+                <button
+                  type="submit"
+                  className="primary-button"
+                  disabled={saving || !selectedProduct || enabledMethods.length === 0}
+                >
                   {saving ? 'Đang tạo…' : 'Tạo đơn hàng'}
                 </button>
               </div>
@@ -418,83 +694,209 @@ export function OrdersPage({
         </div>
       )}
 
-      {qrOrder && (
-        <div className="detail-backdrop" onClick={() => setQrOrder(null)}>
+      {detailOrder && (
+        <div className="detail-backdrop" onClick={() => setDetailOrder(null)}>
           <section
             className="detail-panel form-panel"
             role="dialog"
             aria-modal="true"
-            aria-label="Mã QR thanh toán đơn hàng"
+            aria-label="Chi tiết đơn hàng"
             onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: 420, textAlign: 'center' }}
+            style={{ maxWidth: 480 }}
           >
             <button
               className="close-detail"
               type="button"
-              onClick={() => setQrOrder(null)}
-              aria-label="Đóng mã QR"
+              onClick={() => setDetailOrder(null)}
+              aria-label="Đóng chi tiết đơn hàng"
             >
               ×
             </button>
-            <span className="eyebrow">QUÉT MÃ THANH TOÁN ĐƠN HÀNG</span>
-            <h2 style={{ marginBottom: 6 }}>Mã QR đơn hàng</h2>
-            <p className="muted" style={{ marginTop: 0, marginBottom: 14, fontSize: 13 }}>
-              Sinh viên mở ứng dụng Smart Student Card và bấm nút quét QR trên trang chủ để thanh toán.
-            </p>
+            <span className="eyebrow">CHI TIẾT ĐƠN HÀNG</span>
+            <h2 style={{ marginBottom: 12 }}>{detailOrder.orderCode}</h2>
+
             <div
               style={{
-                display: 'inline-flex',
-                padding: 12,
-                background: '#ffffff',
-                border: '1px solid var(--sb-border)',
-                borderRadius: 14,
-                marginBottom: 14,
-              }}
-            >
-              <img
-                src={qrOrder.dataUrl}
-                alt={`QR ${qrOrder.order.orderCode}`}
-                style={{ width: 240, height: 240, display: 'block' }}
-              />
-            </div>
-            <div
-              style={{
-                textAlign: 'left',
                 background: '#f8fafc',
                 border: '1px solid var(--sb-border)',
                 borderRadius: 10,
-                padding: '10px 14px',
+                padding: '12px 14px',
                 fontSize: 13.5,
                 display: 'grid',
-                gap: 6,
+                gap: 8,
+                marginBottom: 14,
               }}
             >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span className="muted">Trạng thái:</span>
+                <Badge
+                  value={detailOrder.status}
+                  label={detailOrder.status === 'PENDING' ? 'Chờ thanh toán' : undefined}
+                />
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span className="muted">Mã đơn hàng:</span>
-                <strong className="mono">{qrOrder.order.orderCode}</strong>
+                <span className="muted">Sinh viên / Khách hàng:</span>
+                <strong>{resolveOrderStudent(detailOrder).name}</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span className="muted">Sản phẩm / Nội dung:</span>
+                <span>{detailOrder.description || '—'}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                 <span className="muted">Số tiền:</span>
-                <strong style={{ color: 'var(--sb-primary)' }}>
-                  {formatMoney(String(qrOrder.order.totalAmount))}
+                <strong style={{ color: 'var(--sb-primary)', fontSize: 15 }}>
+                  {formatMoney(String(detailOrder.totalAmount))}
                 </strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <span className="muted">Sinh viên:</span>
-                <strong>{resolveOrderStudent(qrOrder.order).name}</strong>
+                <span className="muted">Phương thức thanh toán:</span>
+                <strong>{paymentMethodLabel(detailOrder.paymentMethod)}</strong>
               </div>
-              {qrOrder.order.description && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <span className="muted">Thời gian tạo:</span>
+                <span>{formatDateTime(detailOrder.createdAt)}</span>
+              </div>
+              {detailOrder.paidAt && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <span className="muted">Nội dung:</span>
-                  <span>{qrOrder.order.description}</span>
+                  <span className="muted">Thời gian thanh toán:</span>
+                  <span>{formatDateTime(detailOrder.paidAt)}</span>
                 </div>
               )}
             </div>
-            <div className="form-actions" style={{ justifyContent: 'center', marginTop: 16 }}>
+
+            {detailOrder.status === 'PENDING' && canCreateOrder && enabledMethods.length > 1 && (
+              <div
+                style={{
+                  marginBottom: 14,
+                  padding: '10px 12px',
+                  border: '1px solid var(--sb-border)',
+                  borderRadius: 10,
+                  background: '#ffffff',
+                }}
+              >
+                <label style={{ display: 'grid', gap: 6, fontSize: 13, fontWeight: 600 }}>
+                  Đổi phương thức thanh toán
+                  <select
+                    value={detailOrder.paymentMethod || 'SMART_CARD_WALLET'}
+                    disabled={switchingMethod}
+                    onChange={(e) =>
+                      void handleSwitchPaymentMethod(e.target.value as OrderPaymentMethod)
+                    }
+                  >
+                    {paymentSettings.smartCardWallet && (
+                      <option value="SMART_CARD_WALLET">
+                        Ví thẻ sinh viên (Quét QR trên App)
+                      </option>
+                    )}
+                    {paymentSettings.vietqrSepay && (
+                      <option value="VIETQR_SEPAY">
+                        Chuyển khoản trực tiếp VietQR (SePay)
+                      </option>
+                    )}
+                  </select>
+                </label>
+              </div>
+            )}
+
+            {detailOrder.status === 'PENDING' && (
+              <div style={{ textAlign: 'center', marginBottom: 14 }}>
+                {detailOrder.paymentMethod === 'VIETQR_SEPAY' ? (
+                  <>
+                    <p className="muted" style={{ marginTop: 0, marginBottom: 10, fontSize: 13 }}>
+                      Khách hàng mở ứng dụng ngân hàng bất kỳ để quét mã VietQR. Hệ thống tự động
+                      xác nhận thanh toán qua SePay.
+                    </p>
+                    {detailOrder.vietqrUrl ? (
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          padding: 10,
+                          background: '#ffffff',
+                          border: '1px solid var(--sb-border)',
+                          borderRadius: 14,
+                          marginBottom: 10,
+                        }}
+                      >
+                        <img
+                          src={detailOrder.vietqrUrl}
+                          alt={`VietQR ${detailOrder.orderCode}`}
+                          style={{ width: 250, maxWidth: '100%', height: 'auto', display: 'block' }}
+                        />
+                      </div>
+                    ) : (
+                      <p className="form-error">
+                        Chưa cấu hình tài khoản ngân hàng VietQR (VIETQR_BANK_ID / VIETQR_ACCOUNT_NO).
+                      </p>
+                    )}
+                    {detailOrder.vietqrTransferContent && (
+                      <div
+                        style={{
+                          textAlign: 'left',
+                          background: '#ecfdf5',
+                          border: '1px solid #a7f3d0',
+                          borderRadius: 10,
+                          padding: '10px 12px',
+                          fontSize: 13,
+                          display: 'grid',
+                          gap: 4,
+                        }}
+                      >
+                        {detailOrder.vietqrBankId && detailOrder.vietqrAccountNo && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <span className="muted">Tài khoản nhận:</span>
+                            <strong className="mono">
+                              {detailOrder.vietqrBankId} · {detailOrder.vietqrAccountNo}
+                            </strong>
+                          </div>
+                        )}
+                        {detailOrder.vietqrAccountName && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <span className="muted">Chủ tài khoản:</span>
+                            <strong>{detailOrder.vietqrAccountName}</strong>
+                          </div>
+                        )}
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                          <span className="muted">Nội dung CK:</span>
+                          <strong className="mono" style={{ color: '#047857' }}>
+                            {detailOrder.vietqrTransferContent}
+                          </strong>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="muted" style={{ marginTop: 0, marginBottom: 10, fontSize: 13 }}>
+                      Sinh viên mở ứng dụng Smart Student Card và bấm nút quét QR trên trang chủ để
+                      thanh toán bằng ví thẻ.
+                    </p>
+                    {appQrDataUrl && (
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          padding: 12,
+                          background: '#ffffff',
+                          border: '1px solid var(--sb-border)',
+                          borderRadius: 14,
+                        }}
+                      >
+                        <img
+                          src={appQrDataUrl}
+                          alt={`QR ${detailOrder.orderCode}`}
+                          style={{ width: 220, height: 220, display: 'block' }}
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            <div className="form-actions" style={{ justifyContent: 'center', marginTop: 8 }}>
               <button
                 type="button"
                 className="primary-button"
-                onClick={() => setQrOrder(null)}
+                onClick={() => setDetailOrder(null)}
               >
                 Đóng
               </button>

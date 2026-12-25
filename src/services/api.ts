@@ -391,12 +391,153 @@ export async function listOrdersApi(
 
 export async function createOrderApi(payload: {
   studentId?: string | null;
-  amount: number;
+  amount?: number;
+  productId?: number | null;
+  quantity?: number;
+  paymentMethod?: import('../types/admin').OrderPaymentMethod;
   description?: string;
 }): Promise<OrderItemRecord> {
   return requestBackend<OrderItemRecord>('/api/v1/admin/orders', {
     method: 'POST',
     body: payload,
+  });
+}
+
+export async function getOrderDetailApi(
+  orderId: number,
+  signal?: AbortSignal,
+): Promise<OrderItemRecord> {
+  return requestBackend<OrderItemRecord>(`/api/v1/admin/orders/${orderId}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function updateOrderPaymentMethodApi(
+  orderId: number,
+  paymentMethod: import('../types/admin').OrderPaymentMethod,
+): Promise<OrderItemRecord> {
+  return requestBackend<OrderItemRecord>(`/api/v1/admin/orders/${orderId}/payment-method`, {
+    method: 'PATCH',
+    body: { paymentMethod },
+  });
+}
+
+// ============================================================
+// System Settings (Payment Methods)
+// ============================================================
+
+export async function getPaymentMethodSettingsApi(
+  signal?: AbortSignal,
+): Promise<import('../types/admin').PaymentMethodSettings> {
+  return requestBackend('/api/v1/admin/settings/payment-methods', {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function updatePaymentMethodSettingsApi(
+  payload: import('../types/admin').PaymentMethodSettings,
+): Promise<import('../types/admin').PaymentMethodSettings> {
+  return requestBackend('/api/v1/admin/settings/payment-methods', {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+// ============================================================
+// Product Categories (Parent-Child) & Products
+// ============================================================
+
+export async function listProductCategoriesApi(
+  params?: { status?: 'ACTIVE' | 'INACTIVE' },
+  signal?: AbortSignal,
+): Promise<import('../types/admin').ProductCategoryItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestBackend(`/api/v1/admin/product-categories${suffix}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function createProductCategoryApi(payload: {
+  name: string;
+  parentId?: number | null;
+  status?: 'ACTIVE' | 'INACTIVE';
+}): Promise<import('../types/admin').ProductCategoryItem> {
+  return requestBackend('/api/v1/admin/product-categories', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateProductCategoryApi(
+  id: number,
+  payload: {
+    name?: string;
+    parentId?: number | null;
+    status?: 'ACTIVE' | 'INACTIVE';
+  },
+): Promise<import('../types/admin').ProductCategoryItem> {
+  return requestBackend(`/api/v1/admin/product-categories/${id}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export async function deleteProductCategoryApi(id: number): Promise<{ deleted: boolean }> {
+  return requestBackend(`/api/v1/admin/product-categories/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listProductsApi(
+  params?: { categoryId?: number; status?: 'ACTIVE' | 'INACTIVE'; search?: string },
+  signal?: AbortSignal,
+): Promise<import('../types/admin').ProductItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.categoryId) qs.set('categoryId', String(params.categoryId));
+  if (params?.status) qs.set('status', params.status);
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestBackend(`/api/v1/admin/products${suffix}`, {
+    method: 'GET',
+    signal,
+  });
+}
+
+export async function createProductApi(payload: {
+  categoryId: number;
+  name: string;
+  price: number;
+  status?: 'ACTIVE' | 'INACTIVE';
+}): Promise<import('../types/admin').ProductItem> {
+  return requestBackend('/api/v1/admin/products', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateProductApi(
+  id: number,
+  payload: {
+    categoryId?: number;
+    name?: string;
+    price?: number;
+    status?: 'ACTIVE' | 'INACTIVE';
+  },
+): Promise<import('../types/admin').ProductItem> {
+  return requestBackend(`/api/v1/admin/products/${id}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export async function deleteProductApi(id: number): Promise<{ deleted: boolean }> {
+  return requestBackend(`/api/v1/admin/products/${id}`, {
+    method: 'DELETE',
   });
 }
 
