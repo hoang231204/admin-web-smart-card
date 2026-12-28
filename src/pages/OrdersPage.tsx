@@ -81,7 +81,7 @@ export function OrdersPage({
   const [studentId, setStudentId] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [selectedProductId, setSelectedProductId] = useState('');
-  const [quantity, setQuantity] = useState('1');
+  const [orderItems, setOrderItems] = useState<Array<{ product: ProductItem; quantity: number }>>([]);
   const [paymentMethod, setPaymentMethod] = useState<OrderPaymentMethod>('SMART_CARD_WALLET');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
@@ -168,12 +168,46 @@ export function OrdersPage({
     [products, selectedProductId],
   );
 
-  const parsedQuantity = useMemo(() => {
-    const n = Number(quantity);
-    return Number.isInteger(n) && n > 0 ? n : 1;
-  }, [quantity]);
+  const totalItemCount = useMemo(
+    () => orderItems.reduce((sum, item) => sum + item.quantity, 0),
+    [orderItems],
+  );
 
-  const computedTotalAmount = selectedProduct ? selectedProduct.price * parsedQuantity : 0;
+  const computedTotalAmount = useMemo(
+    () => orderItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
+    [orderItems],
+  );
+
+  function handleAddProductToOrder() {
+    if (!selectedProduct) return;
+    setOrderItems((prev) => {
+      const idx = prev.findIndex((it) => it.product.id === selectedProduct.id);
+      if (idx >= 0) {
+        return prev.map((it, i) =>
+          i === idx ? { ...it, quantity: Math.min(999, it.quantity + 1) } : it,
+        );
+      }
+      return [...prev, { product: selectedProduct, quantity: 1 }];
+    });
+    setSelectedProductId('');
+    if (formError) setFormError('');
+  }
+
+  function handleChangeOrderItemQty(productId: number, delta: number) {
+    setOrderItems((prev) =>
+      prev
+        .map((it) =>
+          it.product.id === productId
+            ? { ...it, quantity: Math.min(999, it.quantity + delta) }
+            : it,
+        )
+        .filter((it) => it.quantity > 0),
+    );
+  }
+
+  function handleRemoveOrderItem(productId: number) {
+    setOrderItems((prev) => prev.filter((it) => it.product.id !== productId));
+  }
 
   async function loadCatalogAndSettings() {
     try {
@@ -323,7 +357,7 @@ export function OrdersPage({
     setStudentId('');
     setSelectedCategoryId('');
     setSelectedProductId('');
-    setQuantity('1');
+    setOrderItems([]);
     const defaultMethod: OrderPaymentMethod = paymentSettings.smartCardWallet
       ? 'SMART_CARD_WALLET'
       : paymentSettings.vietqrSepay
@@ -338,13 +372,15 @@ export function OrdersPage({
     event.preventDefault();
     if (saving) return;
 
-    if (!selectedProduct) {
-      setFormError('Vui lòng chọn sản phẩm.');
-      return;
-    }
-    const qty = Number(quantity);
-    if (!Number.isInteger(qty) || qty <= 0) {
-      setFormError('Số lượng phải là số nguyên dương.');
+    const finalItems =
+      orderItems.length > 0
+        ? orderItems
+        : selectedProduct
+          ? [{ product: selectedProduct, quantity: 1 }]
+          : [];
+
+    if (finalItems.length === 0) {
+      setFormError('Vui lòng chọn và thêm ít nhất một sản phẩm vào đơn hàng.');
       return;
     }
     if (!enabledMethods.includes(paymentMethod)) {
@@ -357,8 +393,10 @@ export function OrdersPage({
     try {
       const created = await createOrderApi({
         studentId: studentId || null,
-        productId: selectedProduct.id,
-        quantity: qty,
+        items: finalItems.map((it) => ({
+          productId: it.product.id,
+          quantity: it.quantity,
+        })),
         paymentMethod,
       });
       setFormOpen(false);
@@ -657,15 +695,37 @@ export function OrdersPage({
                 </select>
               </label>
 
-              <SearchableCombobox
-                label="Sản phẩm"
-                placeholder="Gõ tên sản phẩm để tìm nhanh…"
-                options={productOptions}
-                value={selectedProductId}
-                onChange={setSelectedProductId}
-                allowClear
-                disabled={products.length === 0}
-              />
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+                <div style={{ flex: 1 }}>
+                  <SearchableCombobox
+                    label="Sản phẩm"
+                    placeholder="Gõ tên sản phẩm để tìm nhanh…"
+                    options={productOptions}
+                    value={selectedProductId}
+                    onChange={setSelectedProductId}
+                    allowClear
+                    disabled={products.length === 0}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={!selectedProduct}
+                  onClick={handleAddProductToOrder}
+                  title="Thêm sản phẩm vào đơn hàng"
+                  aria-label="Thêm sản phẩm vào đơn hàng"
+                  style={{
+                    height: 40,
+                    minWidth: 44,
+                    padding: '0 14px',
+                    fontSize: 20,
+                    lineHeight: '1',
+                    flexShrink: 0,
+                  }}
+                >
+                  +
+                </button>
+              </div>
 
               {products.length === 0 && (
                 <p className="muted" style={{ fontSize: 13, margin: '0' }}>
@@ -673,27 +733,169 @@ export function OrdersPage({
                 </p>
               )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                <label>
-                  Số lượng
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    max={999}
-                    step={1}
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Thành tiền (tự động)
-                  <input
-                    readOnly
-                    value={selectedProduct ? formatMoney(String(computedTotalAmount)) : '0 ₫'}
-                    style={{ background: '#f8fafc', fontWeight: 700, color: 'var(--sb-primary)' }}
-                  />
-                </label>
+              {orderItems.length > 0 && (
+                <div
+                  style={{
+                    border: '1px solid var(--sb-border)',
+                    borderRadius: 10,
+                    background: '#f8fafc',
+                    padding: '10px 12px',
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: '#475569',
+                    }}
+                  >
+                    <span>Sản phẩm đã thêm ({totalItemCount})</span>
+                    <button
+                      type="button"
+                      className="row-action"
+                      style={{ color: '#dc2626', fontSize: 12 }}
+                      onClick={() => setOrderItems([])}
+                    >
+                      Xóa tất cả
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'grid', gap: 8, maxHeight: 190, overflowY: 'auto' }}>
+                    {orderItems.map(({ product, quantity: itemQty }) => (
+                      <div
+                        key={product.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          background: '#ffffff',
+                          border: '1px solid var(--sb-border)',
+                          borderRadius: 8,
+                          padding: '8px 10px',
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontWeight: 600,
+                              fontSize: 13.5,
+                              color: '#1e293b',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {product.name}
+                          </div>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            {formatMoney(String(product.price))} × {itemQty} ={' '}
+                            <strong style={{ color: 'var(--sb-primary)' }}>
+                              {formatMoney(String(product.price * itemQty))}
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={() => handleChangeOrderItemQty(product.id, -1)}
+                            aria-label={`Giảm số lượng ${product.name}`}
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 6,
+                              border: '1px solid var(--sb-border)',
+                              background: '#f8fafc',
+                              color: '#1e293b',
+                              fontWeight: 700,
+                              fontSize: 15,
+                              cursor: 'pointer',
+                              lineHeight: '1',
+                            }}
+                          >
+                            −
+                          </button>
+                          <span
+                            className="mono"
+                            style={{
+                              minWidth: 24,
+                              textAlign: 'center',
+                              fontWeight: 700,
+                              fontSize: 13.5,
+                            }}
+                          >
+                            {itemQty}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleChangeOrderItemQty(product.id, 1)}
+                            aria-label={`Tăng số lượng ${product.name}`}
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 6,
+                              border: '1px solid var(--sb-border)',
+                              background: '#f8fafc',
+                              color: '#1e293b',
+                              fontWeight: 700,
+                              fontSize: 15,
+                              cursor: 'pointer',
+                              lineHeight: '1',
+                            }}
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveOrderItem(product.id)}
+                            title="Bỏ sản phẩm"
+                            aria-label={`Bỏ ${product.name}`}
+                            style={{
+                              width: 28,
+                              height: 28,
+                              borderRadius: 6,
+                              border: 'none',
+                              background: '#fee2e2',
+                              color: '#dc2626',
+                              fontWeight: 700,
+                              fontSize: 15,
+                              cursor: 'pointer',
+                              lineHeight: '1',
+                              marginLeft: 2,
+                            }}
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                }}
+              >
+                <span style={{ fontWeight: 600, fontSize: 14, color: '#1e293b' }}>
+                  Tổng tiền ({totalItemCount} sản phẩm)
+                </span>
+                <strong style={{ fontSize: 17, color: 'var(--sb-primary)' }}>
+                  {formatMoney(String(computedTotalAmount))}
+                </strong>
               </div>
 
               <label>
@@ -744,7 +946,11 @@ export function OrdersPage({
                 <button
                   type="submit"
                   className="primary-button"
-                  disabled={saving || !selectedProduct || enabledMethods.length === 0}
+                  disabled={
+                    saving ||
+                    (orderItems.length === 0 && !selectedProduct) ||
+                    enabledMethods.length === 0
+                  }
                 >
                   {saving ? 'Đang tạo…' : 'Tạo đơn hàng'}
                 </button>

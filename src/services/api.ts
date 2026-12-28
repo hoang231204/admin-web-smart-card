@@ -394,6 +394,7 @@ export async function createOrderApi(payload: {
   amount?: number;
   productId?: number | null;
   quantity?: number;
+  items?: Array<{ productId: number; quantity: number }>;
   paymentMethod?: import('../types/admin').OrderPaymentMethod;
   description?: string;
 }): Promise<OrderItemRecord> {
