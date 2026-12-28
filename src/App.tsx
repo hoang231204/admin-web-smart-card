@@ -37,12 +37,20 @@ import { DetailDrawer } from './components/DetailDrawer';
 import { ToastContainer } from './components/ToastContainer';
 import {
   AttendanceIcon,
+  AuditLogIcon,
   CardIcon,
+  CategoryIcon,
   ChevronLeftIcon,
   DashboardIcon,
+  FacultyIcon,
+  OrderIcon,
+  ProductIcon,
+  RoomIcon,
   SearchIcon,
+  SettingsIcon,
   ShieldIcon,
   StudentsIcon,
+  TeacherIcon,
   TransactionsIcon,
   UserSolidIcon,
   WalletIcon,
@@ -103,7 +111,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Giảng viên',
     group: 'manage',
     requiredPermission: 'teacher_view',
-    icon: (p) => <UserSolidIcon {...p} />,
+    icon: (p) => <TeacherIcon {...p} />,
   },
   {
     id: 'rooms',
@@ -111,7 +119,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Phòng học',
     group: 'manage',
     requiredPermission: 'room_view',
-    icon: (p) => <DashboardIcon {...p} />,
+    icon: (p) => <RoomIcon {...p} />,
   },
   {
     id: 'faculties',
@@ -119,7 +127,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Khoa',
     group: 'manage',
     requiredPermission: 'faculty_view',
-    icon: (p) => <ShieldIcon {...p} />,
+    icon: (p) => <FacultyIcon {...p} />,
   },
   {
     id: 'attendance',
@@ -135,7 +143,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Danh mục',
     group: 'product',
     requiredPermission: 'product_category_view',
-    icon: (p) => <DashboardIcon {...p} />,
+    icon: (p) => <CategoryIcon {...p} />,
   },
   {
     id: 'products',
@@ -143,7 +151,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Sản phẩm',
     group: 'product',
     requiredPermission: 'product_view',
-    icon: (p) => <CardIcon {...p} />,
+    icon: (p) => <ProductIcon {...p} />,
   },
   {
     id: 'wallets',
@@ -159,7 +167,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Đơn hàng',
     group: 'transaction',
     requiredPermission: 'order_view',
-    icon: (p) => <TransactionsIcon {...p} />,
+    icon: (p) => <OrderIcon {...p} />,
   },
   {
     id: 'transactions',
@@ -175,7 +183,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Audit',
     group: 'system',
     requiredPermission: 'apdu_log_view',
-    icon: (p) => <ShieldIcon {...p} />,
+    icon: (p) => <AuditLogIcon {...p} />,
   },
   {
     id: 'accounts',
@@ -199,7 +207,7 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Cấu hình',
     group: 'system',
     requiredPermission: 'setting_view',
-    icon: (p) => <ShieldIcon {...p} />,
+    icon: (p) => <SettingsIcon {...p} />,
   },
 ];
 
