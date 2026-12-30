@@ -12,6 +12,7 @@ export type AdminSection =
   | 'attendance'
   | 'categories'
   | 'products'
+  | 'pos'
   | 'wallets'
   | 'orders'
   | 'transactions'
@@ -357,6 +358,7 @@ export interface ProductItem {
   parentCategoryName?: string | null;
   name: string;
   price: number;
+  imageBase64?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
   createdAt?: string;
   updatedAt?: string;

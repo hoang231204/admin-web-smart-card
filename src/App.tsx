@@ -49,6 +49,7 @@ import {
   SearchIcon,
   SettingsIcon,
   ShieldIcon,
+  StoreIcon,
   StudentsIcon,
   TeacherIcon,
   TransactionsIcon,
@@ -65,6 +66,7 @@ import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { PosPage, type PosCartItem } from './pages/PosPage';
 import { ProductCategoriesPage } from './pages/ProductCategoriesPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { RolesPage } from './pages/RolesPage';
@@ -162,6 +164,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: (p) => <WalletIcon {...p} />,
   },
   {
+    id: 'pos',
+    path: '/pos',
+    label: 'Bán hàng',
+    group: 'transaction',
+    requiredPermission: 'order_create',
+    icon: (p) => <StoreIcon {...p} />,
+  },
+  {
     id: 'orders',
     path: '/orders',
     label: 'Đơn hàng',
@@ -253,6 +263,7 @@ export default function App() {
   const [actionBusy, setActionBusy] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [attendanceResetKey, setAttendanceResetKey] = useState(0);
+  const [pendingPosCart, setPendingPosCart] = useState<PosCartItem[] | null>(null);
 
   const isLoggedIn = Boolean(authUser);
 
@@ -1120,11 +1131,20 @@ export default function App() {
             <ProductCategoriesPage currentUser={authUser} />
           ) : data && section === 'products' ? (
             <ProductsPage currentUser={authUser} />
+          ) : data && section === 'pos' ? (
+            <PosPage
+              onProceedToCreateOrder={(items) => {
+                setPendingPosCart(items);
+                changeSection('orders');
+              }}
+            />
           ) : data && section === 'orders' ? (
             <OrdersPage
               students={data.students}
               studentsById={studentsById}
               currentUser={authUser}
+              initialCartItems={pendingPosCart}
+              onConsumeInitialCart={() => setPendingPosCart(null)}
             />
           ) : data && section === 'accounts' ? (
             <AccountsPage currentUser={authUser} />

@@ -40,10 +40,14 @@ export function OrdersPage({
   students,
   studentsById,
   currentUser,
+  initialCartItems,
+  onConsumeInitialCart,
 }: {
   students: Student[];
   studentsById: Map<string, Student>;
   currentUser: AuthUser | null;
+  initialCartItems?: Array<{ product: ProductItem; quantity: number }> | null;
+  onConsumeInitialCart?: () => void;
 }) {
   const canCreateOrder = hasPermission(currentUser, 'order_create');
   const [orders, setOrders] = useState<OrderItemRecord[]>([]);
@@ -227,6 +231,26 @@ export function OrdersPage({
   useEffect(() => {
     void loadCatalogAndSettings();
   }, []);
+
+  // Auto-open Create Order modal when navigated from POS Sales Menu with selected items
+  useEffect(() => {
+    if (!initialCartItems || initialCartItems.length === 0) return;
+    setFormError('');
+    setStudentId('');
+    setSelectedCategoryId('');
+    setSelectedProductId('');
+    setOrderItems(initialCartItems.map((it) => ({ product: it.product, quantity: it.quantity })));
+    const defaultMethod: OrderPaymentMethod = paymentSettings.smartCardWallet
+      ? 'SMART_CARD_WALLET'
+      : paymentSettings.vietqrSepay
+        ? 'VIETQR_SEPAY'
+        : 'CASH';
+    setPaymentMethod(defaultMethod);
+    setFormOpen(true);
+    void loadCatalogAndSettings();
+    onConsumeInitialCart?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialCartItems]);
 
   async function generateAppQr(order: OrderItemRecord) {
     try {

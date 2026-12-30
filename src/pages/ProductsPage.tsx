@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { AuthUser, ProductCategoryItem, ProductItem } from '../types/admin';
 import {
   createProductApi,
@@ -24,6 +24,41 @@ function normalizeSearch(value: string): string {
     .replace(/Đ/g, 'D')
     .toLowerCase()
     .trim();
+}
+
+function toProductImageSrc(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('data:image/')) return trimmed;
+  return `data:image/jpeg;base64,${trimmed}`;
+}
+
+async function compressProductImageToBase64(file: File): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+      el.src = objectUrl;
+    });
+    const maxDim = 480;
+    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+    const width = Math.max(1, Math.round(img.width * scale));
+    const height = Math.max(1, Math.round(img.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }
 
 export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) {
@@ -52,6 +87,8 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
   const [categoryId, setCategoryId] = useState('');
   const [name, setName] = useState('');
   const [price, setPrice] = useState('25000');
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
   const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
   const [saving, setSaving] = useState(false);
   const [confirmState, setConfirmState] = useState<ConfirmDialogState | null>(null);
@@ -173,6 +210,7 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
     setCategoryId(categories[0] ? String(categories[0].id) : '');
     setName('');
     setPrice('25000');
+    setImageBase64(null);
     setStatus('ACTIVE');
     setModalOpen(true);
   }
@@ -182,8 +220,28 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
     setCategoryId(String(item.categoryId));
     setName(item.name);
     setPrice(String(item.price));
+    setImageBase64(item.imageBase64 ?? null);
     setStatus(item.status);
     setModalOpen(true);
+  }
+
+  async function handleImageFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      notifyApiError(new Error('Vui lòng chọn file hình ảnh (JPG, PNG, WEBP).'));
+      return;
+    }
+    setImageBusy(true);
+    try {
+      const dataUrl = await compressProductImageToBase64(file);
+      setImageBase64(dataUrl);
+    } catch (err) {
+      notifyApiError(err);
+    } finally {
+      setImageBusy(false);
+    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -206,6 +264,7 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
         categoryId: parsedCat,
         name: name.trim(),
         price: parsedPrice,
+        imageBase64,
         status,
       };
       if (editing) {
@@ -313,7 +372,42 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
       <span key="stt" className="muted mono">
         {idx + 1}
       </span>,
-      <strong key="name">{item.name}</strong>,
+      <div key="name" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {toProductImageSrc(item.imageBase64) ? (
+          <img
+            src={toProductImageSrc(item.imageBase64)!}
+            alt={item.name}
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 8,
+              objectFit: 'cover',
+              border: '1px solid var(--sb-border)',
+              flexShrink: 0,
+            }}
+          />
+        ) : (
+          <div
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 8,
+              background: '#f1f5f9',
+              border: '1px solid var(--sb-border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#94a3b8',
+              fontSize: 11,
+              fontWeight: 600,
+              flexShrink: 0,
+            }}
+          >
+            SP
+          </div>
+        )}
+        <strong>{item.name}</strong>
+      </div>,
       categoryLabelById.get(item.categoryId) ?? item.categoryName ?? '—',
       <strong key="price" style={{ color: 'var(--sb-primary)' }}>
         {formatMoney(String(item.price))}
@@ -528,6 +622,65 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
                   onChange={(e) => setPrice(e.target.value)}
                 />
               </label>
+              <div style={{ display: 'grid', gap: 6 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--sb-text-muted, #64748b)' }}>
+                  Hình ảnh sản phẩm (tùy chọn)
+                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {toProductImageSrc(imageBase64) ? (
+                    <img
+                      src={toProductImageSrc(imageBase64)!}
+                      alt="Xem trước sản phẩm"
+                      style={{
+                        width: 72,
+                        height: 72,
+                        borderRadius: 10,
+                        objectFit: 'cover',
+                        border: '1px solid var(--sb-border)',
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: 72,
+                        height: 72,
+                        borderRadius: 10,
+                        background: '#f8fafc',
+                        border: '1px dashed #cbd5e1',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 11.5,
+                        color: '#94a3b8',
+                        flexShrink: 0,
+                      }}
+                    >
+                      Chưa có ảnh
+                    </div>
+                  )}
+                  <div style={{ display: 'grid', gap: 6, flex: 1 }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={imageBusy}
+                      onChange={handleImageFileChange}
+                    />
+                    {imageBase64 && (
+                      <div>
+                        <button
+                          type="button"
+                          className="row-action"
+                          style={{ color: '#dc2626', fontSize: 12.5 }}
+                          onClick={() => setImageBase64(null)}
+                        >
+                          Xóa hình ảnh
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
               <label>
                 Trạng thái
                 <select
@@ -547,7 +700,7 @@ export function ProductsPage({ currentUser }: { currentUser: AuthUser | null }) 
                 >
                   Hủy
                 </button>
-                <button type="submit" className="primary-button" disabled={saving}>
+                <button type="submit" className="primary-button" disabled={saving || imageBusy}>
                   {saving ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Thêm sản phẩm'}
                 </button>
               </div>
