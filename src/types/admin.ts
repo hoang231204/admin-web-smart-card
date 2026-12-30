@@ -68,7 +68,9 @@ export interface Student {
   hometown: string;
   permanentAddress: string;
   fatherName: string;
+  fatherPhone: string;
   motherName: string;
+  motherPhone: string;
   faculty: string;
   major: string;
   className: string;

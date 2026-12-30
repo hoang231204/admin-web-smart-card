@@ -1261,7 +1261,9 @@ export interface BackendStudent {
   hometown?: string;
   permanentAddress?: string;
   fatherName?: string;
+  fatherPhone?: string;
   motherName?: string;
+  motherPhone?: string;
   faculty: string;
   major: string;
   className: string;
@@ -1338,7 +1340,9 @@ export async function createStudentApi(payload: {
   hometown?: string;
   permanentAddress?: string;
   fatherName?: string;
+  fatherPhone?: string;
   motherName?: string;
+  motherPhone?: string;
   faculty: string;
   major: string;
   className: string;
@@ -1363,7 +1367,9 @@ export async function updateStudentApi(
     hometown?: string;
     permanentAddress?: string;
     fatherName?: string;
+    fatherPhone?: string;
     motherName?: string;
+    motherPhone?: string;
     faculty: string;
     major: string;
     className: string;
@@ -1781,7 +1787,9 @@ export async function loadAdminDashboardData(
     hometown: s.hometown ?? '',
     permanentAddress: s.permanentAddress ?? '',
     fatherName: s.fatherName ?? '',
+    fatherPhone: s.fatherPhone ?? '',
     motherName: s.motherName ?? '',
+    motherPhone: s.motherPhone ?? '',
     faculty: s.faculty || 'Chưa cập nhật',
     major: s.major || 'Chưa cập nhật',
     className: s.className || 'Chưa cập nhật',

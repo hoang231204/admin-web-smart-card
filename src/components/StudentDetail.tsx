@@ -86,8 +86,12 @@ export function StudentDetail({
             <dd>{student.permanentAddress || '—'}</dd>
             <dt>Họ tên bố</dt>
             <dd>{student.fatherName || '—'}</dd>
+            <dt>Số điện thoại bố</dt>
+            <dd>{student.fatherPhone || '—'}</dd>
             <dt>Họ tên mẹ</dt>
             <dd>{student.motherName || '—'}</dd>
+            <dt>Số điện thoại mẹ</dt>
+            <dd>{student.motherPhone || '—'}</dd>
             <dt>Khoa</dt>
             <dd>{student.faculty}</dd>
             <dt>Ngành / Lớp</dt>

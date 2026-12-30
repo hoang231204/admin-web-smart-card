@@ -21,7 +21,9 @@ type Fields = Pick<
   | 'hometown'
   | 'permanentAddress'
   | 'fatherName'
+  | 'fatherPhone'
   | 'motherName'
+  | 'motherPhone'
   | 'faculty'
   | 'major'
   | 'className'
@@ -37,7 +39,9 @@ const initial: Fields = {
   hometown: '',
   permanentAddress: '',
   fatherName: '',
+  fatherPhone: '',
   motherName: '',
+  motherPhone: '',
   faculty: '',
   major: '',
   className: '',
@@ -58,7 +62,9 @@ const TEXT_FIELDS: {
     { key: 'hometown', label: 'Quê quán', maxLength: 200 },
     { key: 'permanentAddress', label: 'Nơi thường trú', maxLength: 255 },
     { key: 'fatherName', label: 'Họ tên bố' },
+    { key: 'fatherPhone', label: 'Số điện thoại bố', type: 'tel', maxLength: 20 },
     { key: 'motherName', label: 'Họ tên mẹ' },
+    { key: 'motherPhone', label: 'Số điện thoại mẹ', type: 'tel', maxLength: 20 },
   ];
 
 function estimateBase64Bytes(base64: string): number {
