@@ -358,7 +358,6 @@ export interface ProductItem {
   parentCategoryName?: string | null;
   name: string;
   price: number;
-  imageBase64?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
   createdAt?: string;
   updatedAt?: string;

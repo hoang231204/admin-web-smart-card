@@ -519,7 +519,6 @@ export async function createProductApi(payload: {
   categoryId: number;
   name: string;
   price: number;
-  imageBase64?: string | null;
   status?: 'ACTIVE' | 'INACTIVE';
 }): Promise<import('../types/admin').ProductItem> {
   return requestBackend('/api/v1/admin/products', {
@@ -534,7 +533,6 @@ export async function updateProductApi(
     categoryId?: number;
     name?: string;
     price?: number;
-    imageBase64?: string | null;
     status?: 'ACTIVE' | 'INACTIVE';
   },
 ): Promise<import('../types/admin').ProductItem> {

@@ -22,14 +22,6 @@ function normalizeSearch(value: string): string {
     .trim();
 }
 
-function toProductImageSrc(raw?: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (trimmed.startsWith('data:image/')) return trimmed;
-  return `data:image/jpeg;base64,${trimmed}`;
-}
-
 export function PosPage({
   onProceedToCreateOrder,
 }: {
@@ -313,7 +305,6 @@ export function PosPage({
                   }}
                 >
                   {group.items.map((product) => {
-                    const imgSrc = toProductImageSrc(product.imageBase64);
                     const inCartQty = cartQtyByProductId.get(product.id) ?? 0;
 
                     return (
@@ -323,10 +314,11 @@ export function PosPage({
                           border: '1.5px solid',
                           borderColor: inCartQty > 0 ? 'var(--sb-primary)' : 'var(--sb-border)',
                           borderRadius: 12,
-                          background: '#ffffff',
-                          overflow: 'hidden',
+                          background: inCartQty > 0 ? '#f8faff' : '#ffffff',
+                          padding: '14px 14px 12px',
                           display: 'flex',
                           flexDirection: 'column',
+                          gap: 10,
                           boxShadow:
                             inCartQty > 0
                               ? '0 4px 14px rgba(78, 115, 223, 0.14)'
@@ -336,53 +328,39 @@ export function PosPage({
                       >
                         <div
                           style={{
-                            position: 'relative',
-                            width: '100%',
-                            height: 132,
-                            background: '#f1f5f9',
-                            overflow: 'hidden',
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            justifyContent: 'space-between',
+                            gap: 8,
                           }}
                         >
-                          {imgSrc ? (
-                            <img
-                              src={imgSrc}
-                              alt={product.name}
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                objectFit: 'cover',
-                                display: 'block',
-                              }}
-                            />
-                          ) : (
-                            <div
-                              style={{
-                                width: '100%',
-                                height: '100%',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                color: '#94a3b8',
-                                fontSize: 13,
-                                fontWeight: 600,
-                              }}
-                            >
-                              Chưa có ảnh
-                            </div>
-                          )}
+                          <div
+                            style={{
+                              fontWeight: 600,
+                              fontSize: 14.5,
+                              color: '#1e293b',
+                              lineHeight: 1.35,
+                              minHeight: 38,
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                              flex: 1,
+                            }}
+                            title={product.name}
+                          >
+                            {product.name}
+                          </div>
                           {inCartQty > 0 && (
                             <span
                               style={{
-                                position: 'absolute',
-                                top: 8,
-                                right: 8,
                                 background: 'var(--sb-primary)',
                                 color: '#ffffff',
                                 borderRadius: 999,
-                                padding: '2px 9px',
-                                fontSize: 12,
+                                padding: '2px 8px',
+                                fontSize: 11.5,
                                 fontWeight: 700,
-                                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.25)',
+                                flexShrink: 0,
                               }}
                             >
                               ×{inCartQty}
@@ -392,121 +370,94 @@ export function PosPage({
 
                         <div
                           style={{
-                            padding: '10px 12px 12px',
+                            marginTop: 'auto',
                             display: 'flex',
-                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
                             gap: 8,
-                            flex: 1,
                           }}
                         >
-                          <div
-                            style={{
-                              fontWeight: 600,
-                              fontSize: 14,
-                              color: '#1e293b',
-                              lineHeight: 1.35,
-                              minHeight: 38,
-                              display: '-webkit-box',
-                              WebkitLineClamp: 2,
-                              WebkitBoxOrient: 'vertical',
-                              overflow: 'hidden',
-                            }}
-                            title={product.name}
-                          >
-                            {product.name}
-                          </div>
+                          <strong style={{ color: 'var(--sb-primary)', fontSize: 15 }}>
+                            {formatMoney(String(product.price))}
+                          </strong>
 
-                          <div
-                            style={{
-                              marginTop: 'auto',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: 8,
-                            }}
-                          >
-                            <strong style={{ color: 'var(--sb-primary)', fontSize: 14.5 }}>
-                              {formatMoney(String(product.price))}
-                            </strong>
-
-                            {inCartQty > 0 ? (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                                <button
-                                  type="button"
-                                  onClick={() => changeQty(product.id, -1)}
-                                  aria-label={`Giảm ${product.name}`}
-                                  style={{
-                                    width: 28,
-                                    height: 28,
-                                    borderRadius: 7,
-                                    border: '1px solid var(--sb-border)',
-                                    background: '#f8fafc',
-                                    color: '#1e293b',
-                                    fontWeight: 700,
-                                    fontSize: 15,
-                                    cursor: 'pointer',
-                                    lineHeight: '1',
-                                  }}
-                                >
-                                  −
-                                </button>
-                                <span
-                                  className="mono"
-                                  style={{
-                                    minWidth: 20,
-                                    textAlign: 'center',
-                                    fontWeight: 700,
-                                    fontSize: 13,
-                                  }}
-                                >
-                                  {inCartQty}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => addProduct(product)}
-                                  aria-label={`Thêm ${product.name}`}
-                                  style={{
-                                    width: 28,
-                                    height: 28,
-                                    borderRadius: 7,
-                                    border: 'none',
-                                    background: 'var(--sb-primary)',
-                                    color: '#ffffff',
-                                    fontWeight: 700,
-                                    fontSize: 16,
-                                    cursor: 'pointer',
-                                    lineHeight: '1',
-                                  }}
-                                >
-                                  +
-                                </button>
-                              </div>
-                            ) : (
+                          {inCartQty > 0 ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                              <button
+                                type="button"
+                                onClick={() => changeQty(product.id, -1)}
+                                aria-label={`Giảm ${product.name}`}
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: 7,
+                                  border: '1px solid var(--sb-border)',
+                                  background: '#ffffff',
+                                  color: '#1e293b',
+                                  fontWeight: 700,
+                                  fontSize: 15,
+                                  cursor: 'pointer',
+                                  lineHeight: '1',
+                                }}
+                              >
+                                −
+                              </button>
+                              <span
+                                className="mono"
+                                style={{
+                                  minWidth: 20,
+                                  textAlign: 'center',
+                                  fontWeight: 700,
+                                  fontSize: 13,
+                                }}
+                              >
+                                {inCartQty}
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => addProduct(product)}
-                                title="Thêm vào đơn hàng"
                                 aria-label={`Thêm ${product.name}`}
                                 style={{
-                                  width: 32,
-                                  height: 32,
-                                  borderRadius: 8,
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: 7,
                                   border: 'none',
                                   background: 'var(--sb-primary)',
                                   color: '#ffffff',
                                   fontWeight: 700,
-                                  fontSize: 19,
+                                  fontSize: 16,
                                   cursor: 'pointer',
                                   lineHeight: '1',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
                                 }}
                               >
                                 +
                               </button>
-                            )}
-                          </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => addProduct(product)}
+                              title="Thêm vào đơn hàng"
+                              aria-label={`Thêm ${product.name}`}
+                              style={{
+                                width: 32,
+                                height: 32,
+                                borderRadius: 8,
+                                border: 'none',
+                                background: 'var(--sb-primary)',
+                                color: '#ffffff',
+                                fontWeight: 700,
+                                fontSize: 19,
+                                cursor: 'pointer',
+                                lineHeight: '1',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              +
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -574,9 +525,7 @@ export function PosPage({
               marginBottom: 16,
             }}
           >
-            {cart.map(({ product, quantity }) => {
-              const imgSrc = toProductImageSrc(product.imageBase64);
-              return (
+            {cart.map(({ product, quantity }) => (
                 <div
                   key={product.id}
                   style={{
@@ -589,19 +538,6 @@ export function PosPage({
                     background: '#f8fafc',
                   }}
                 >
-                  {imgSrc && (
-                    <img
-                      src={imgSrc}
-                      alt={product.name}
-                      style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 7,
-                        objectFit: 'cover',
-                        flexShrink: 0,
-                      }}
-                    />
-                  )}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div
                       style={{
@@ -678,8 +614,7 @@ export function PosPage({
                     </button>
                   </div>
                 </div>
-              );
-            })}
+            ))}
           </div>
         )}
 
