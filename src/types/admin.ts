@@ -6,6 +6,7 @@ export type AdminSection =
   | 'overview'
   | 'students'
   | 'cards'
+  | 'pin-requests'
   | 'teachers'
   | 'rooms'
   | 'faculties'
@@ -340,6 +341,22 @@ export interface PaymentMethodSettings {
   smartCardWallet: boolean;
   vietqrSepay: boolean;
   cash: boolean;
+}
+
+export interface PinResetRequestItem {
+  id: number;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  studentClass: string;
+  cardId: string;
+  cardNumber: string;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  adminNote: string | null;
+  processedBy: number | null;
+  processedAt: string | null;
+  createdAt: string;
 }
 
 export interface ProductCategoryItem {

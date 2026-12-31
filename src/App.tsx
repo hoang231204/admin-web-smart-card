@@ -12,6 +12,7 @@ import {
   getAuthToken,
   getAuthUser,
   hasPermission,
+  listPinResetRequestsApi,
   loadAdminDashboardData,
   notifyApiError,
   notifyApiSuccess,
@@ -43,6 +44,7 @@ import {
   ChevronLeftIcon,
   DashboardIcon,
   FacultyIcon,
+  LockSolidIcon,
   OrderIcon,
   ProductIcon,
   RoomIcon,
@@ -66,6 +68,7 @@ import { ForbiddenPage } from './pages/ForbiddenPage';
 import { LoginPage } from './pages/LoginPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { PinResetRequestsPage } from './pages/PinResetRequestsPage';
 import { PosPage, type PosCartItem } from './pages/PosPage';
 import { ProductCategoriesPage } from './pages/ProductCategoriesPage';
 import { ProductsPage } from './pages/ProductsPage';
@@ -106,6 +109,14 @@ const NAV_ITEMS: NavItem[] = [
     group: 'manage',
     requiredPermission: 'card_view',
     icon: (p) => <CardIcon {...p} />,
+  },
+  {
+    id: 'pin-requests',
+    path: '/pin-requests',
+    label: 'Yêu cầu PIN',
+    group: 'manage',
+    requiredPermission: 'card_view',
+    icon: (p) => <LockSolidIcon {...p} />,
   },
   {
     id: 'teachers',
@@ -264,6 +275,21 @@ export default function App() {
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [attendanceResetKey, setAttendanceResetKey] = useState(0);
   const [pendingPosCart, setPendingPosCart] = useState<PosCartItem[] | null>(null);
+  const [pendingPinRequestsCount, setPendingPinRequestsCount] = useState(0);
+
+  useEffect(() => {
+    if (!authUser || !hasPermission(authUser, 'card_view')) {
+      setPendingPinRequestsCount(0);
+      return;
+    }
+    const controller = new AbortController();
+    listPinResetRequestsApi({ status: 'PENDING' }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) setPendingPinRequestsCount(res.pendingCount);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [authUser, refresh]);
 
   const isLoggedIn = Boolean(authUser);
 
@@ -1003,6 +1029,22 @@ export default function App() {
             {item.icon({ className: 'nav-svg' })}
           </span>
           <span className="nav-label">{item.label}</span>
+          {item.id === 'pin-requests' && pendingPinRequestsCount > 0 && (
+            <span
+              style={{
+                marginLeft: 'auto',
+                background: '#ef4444',
+                color: '#ffffff',
+                borderRadius: 999,
+                padding: '1px 7px',
+                fontSize: 11,
+                fontWeight: 700,
+                lineHeight: '16px',
+              }}
+            >
+              {pendingPinRequestsCount}
+            </span>
+          )}
         </button>
       ));
 
@@ -1121,6 +1163,11 @@ export default function App() {
             />
           ) : data && section === 'teachers' ? (
             <TeachersPage currentUser={authUser} />
+          ) : data && section === 'pin-requests' ? (
+            <PinResetRequestsPage
+              currentUser={authUser}
+              onPendingCountChange={setPendingPinRequestsCount}
+            />
           ) : data && section === 'rooms' ? (
             <RoomsPage currentUser={authUser} />
           ) : data && section === 'faculties' ? (

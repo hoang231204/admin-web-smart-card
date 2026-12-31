@@ -431,6 +431,54 @@ export async function confirmCashOrderApi(orderId: number): Promise<OrderItemRec
 }
 
 // ============================================================
+// PIN Reset Requests (Forgot PIN Approval + Email)
+// ============================================================
+
+export async function listPinResetRequestsApi(
+  params?: { status?: string },
+  signal?: AbortSignal,
+): Promise<{ pendingCount: number; items: import('../types/admin').PinResetRequestItem[] }> {
+  const qs = new URLSearchParams();
+  if (params?.status && params.status !== 'ALL') qs.set('status', params.status);
+  const query = qs.toString() ? `?${qs.toString()}` : '';
+  return requestBackend(`/api/v1/admin/pin-reset-requests${query}`, { method: 'GET', signal });
+}
+
+export async function approvePinResetRequestApi(
+  requestId: number,
+  payload: { newPin?: string; adminNote?: string },
+): Promise<{
+  id: number;
+  status: 'APPROVED';
+  tempPin: string;
+  emailSent: boolean;
+  emailReason: string | null;
+  studentEmail: string;
+}> {
+  return requestBackend(`/api/v1/admin/pin-reset-requests/${requestId}/approve`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function rejectPinResetRequestApi(
+  requestId: number,
+  payload: { adminNote: string },
+): Promise<{
+  id: number;
+  status: 'REJECTED';
+  adminNote: string;
+  emailSent: boolean;
+  emailReason: string | null;
+  studentEmail: string;
+}> {
+  return requestBackend(`/api/v1/admin/pin-reset-requests/${requestId}/reject`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+// ============================================================
 // System Settings (Payment Methods)
 // ============================================================
 
