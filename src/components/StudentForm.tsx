@@ -98,6 +98,57 @@ export function StudentForm({
   const [issueImmediately, setIssueImmediately] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof Fields, string>>>({});
+
+  function clearFieldError(...keys: (keyof Fields)[]) {
+    setFieldErrors((prev) => {
+      if (!keys.some((k) => prev[k])) return prev;
+      const next = { ...prev };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+  }
+
+  function validateForm(): boolean {
+    const nextErrors: Partial<Record<keyof Fields, string>> = {};
+    const fullName = fields.fullName.trim();
+    if (!fullName) {
+      nextErrors.fullName = '* Không được để trống';
+    } else if (fullName.length < 2) {
+      nextErrors.fullName = '* Tối thiểu 2 ký tự';
+    }
+
+    if (!fields.dateOfBirth.trim()) {
+      nextErrors.dateOfBirth = '* Không được để trống';
+    }
+
+    const email = fields.email.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      nextErrors.email = '* Email không đúng định dạng';
+    }
+
+    const phone = fields.phone.trim();
+    if (phone && !/^[0-9+\-\s().]{8,20}$/.test(phone)) {
+      nextErrors.phone = '* Số điện thoại không đúng định dạng';
+    }
+
+    const selectMissingMsg = faculties.length > 0 ? '* Chưa được chọn' : '* Không được để trống';
+    if (!fields.faculty.trim()) {
+      nextErrors.faculty = selectMissingMsg;
+    }
+    if (!fields.major.trim()) {
+      nextErrors.major = selectMissingMsg;
+    }
+    if (!fields.className.trim()) {
+      nextErrors.className = selectMissingMsg;
+    }
+    if (!fields.academicYear.trim()) {
+      nextErrors.academicYear = '* Không được để trống';
+    }
+
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  }
 
   // Reset student login password modal
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
@@ -186,6 +237,7 @@ export function StudentForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || photoBusy) return;
+    if (!validateForm()) return;
 
     setSaving(true);
     setError('');
@@ -244,7 +296,7 @@ export function StudentForm({
         <span className="eyebrow">QUẢN LÝ SINH VIÊN</span>
         <h2>{student ? 'Sửa thông tin sinh viên' : 'Thêm sinh viên'}</h2>
 
-        <form onSubmit={submit} className="student-form">
+        <form onSubmit={submit} className="student-form" noValidate>
           <div className="photo-upload-card">
             <label className="photo-preview-box" title="Nhấn để chọn ảnh thẻ sinh viên">
               <input
@@ -320,10 +372,20 @@ export function StudentForm({
                 required={item.required}
                 maxLength={item.maxLength ?? 100}
                 value={fields[item.key]}
-                onChange={(event) =>
-                  setFields((previous) => ({ ...previous, [item.key]: event.target.value }))
-                }
+                style={fieldErrors[item.key] ? { borderColor: '#dc2626' } : undefined}
+                onChange={(event) => {
+                  setFields((previous) => ({ ...previous, [item.key]: event.target.value }));
+                  clearFieldError(item.key);
+                }}
               />
+              {fieldErrors[item.key] && (
+                <span
+                  role="alert"
+                  style={{ color: '#dc2626', fontSize: 12, fontWeight: 500, marginTop: 2 }}
+                >
+                  {fieldErrors[item.key]}
+                </span>
+              )}
             </label>
           ))}
 
@@ -333,6 +395,7 @@ export function StudentForm({
             {faculties.length > 0 ? (
               <select
                 value={fields.faculty}
+                style={fieldErrors.faculty ? { borderColor: '#dc2626' } : undefined}
                 onChange={(event) => {
                   const nextFaculty = event.target.value;
                   setFields((previous) => ({
@@ -341,6 +404,7 @@ export function StudentForm({
                     major: '',
                     className: '',
                   }));
+                  clearFieldError('faculty', 'major', 'className');
                 }}
               >
                 <option value="">-- Chọn khoa --</option>
@@ -357,10 +421,20 @@ export function StudentForm({
               <input
                 maxLength={100}
                 value={fields.faculty}
-                onChange={(event) =>
-                  setFields((previous) => ({ ...previous, faculty: event.target.value }))
-                }
+                style={fieldErrors.faculty ? { borderColor: '#dc2626' } : undefined}
+                onChange={(event) => {
+                  setFields((previous) => ({ ...previous, faculty: event.target.value }));
+                  clearFieldError('faculty');
+                }}
               />
+            )}
+            {fieldErrors.faculty && (
+              <span
+                role="alert"
+                style={{ color: '#dc2626', fontSize: 12, fontWeight: 500, marginTop: 2 }}
+              >
+                {fieldErrors.faculty}
+              </span>
             )}
           </label>
 
@@ -370,6 +444,7 @@ export function StudentForm({
               <select
                 value={fields.major}
                 disabled={!selectedFaculty && !fields.major}
+                style={fieldErrors.major ? { borderColor: '#dc2626' } : undefined}
                 onChange={(event) => {
                   const nextMajor = event.target.value;
                   setFields((previous) => ({
@@ -377,6 +452,7 @@ export function StudentForm({
                     major: nextMajor,
                     className: '',
                   }));
+                  clearFieldError('major', 'className');
                 }}
               >
                 <option value="">
@@ -395,10 +471,20 @@ export function StudentForm({
               <input
                 maxLength={100}
                 value={fields.major}
-                onChange={(event) =>
-                  setFields((previous) => ({ ...previous, major: event.target.value }))
-                }
+                style={fieldErrors.major ? { borderColor: '#dc2626' } : undefined}
+                onChange={(event) => {
+                  setFields((previous) => ({ ...previous, major: event.target.value }));
+                  clearFieldError('major');
+                }}
               />
+            )}
+            {fieldErrors.major && (
+              <span
+                role="alert"
+                style={{ color: '#dc2626', fontSize: 12, fontWeight: 500, marginTop: 2 }}
+              >
+                {fieldErrors.major}
+              </span>
             )}
           </label>
 
@@ -408,9 +494,11 @@ export function StudentForm({
               <select
                 value={fields.className}
                 disabled={!selectedMajor && !fields.className}
-                onChange={(event) =>
-                  setFields((previous) => ({ ...previous, className: event.target.value }))
-                }
+                style={fieldErrors.className ? { borderColor: '#dc2626' } : undefined}
+                onChange={(event) => {
+                  setFields((previous) => ({ ...previous, className: event.target.value }));
+                  clearFieldError('className');
+                }}
               >
                 <option value="">
                   {selectedMajor ? '-- Chọn lớp --' : '-- Vui lòng chọn ngành trước --'}
@@ -428,10 +516,20 @@ export function StudentForm({
               <input
                 maxLength={100}
                 value={fields.className}
-                onChange={(event) =>
-                  setFields((previous) => ({ ...previous, className: event.target.value }))
-                }
+                style={fieldErrors.className ? { borderColor: '#dc2626' } : undefined}
+                onChange={(event) => {
+                  setFields((previous) => ({ ...previous, className: event.target.value }));
+                  clearFieldError('className');
+                }}
               />
+            )}
+            {fieldErrors.className && (
+              <span
+                role="alert"
+                style={{ color: '#dc2626', fontSize: 12, fontWeight: 500, marginTop: 2 }}
+              >
+                {fieldErrors.className}
+              </span>
             )}
           </label>
 
@@ -441,11 +539,21 @@ export function StudentForm({
               type="text"
               maxLength={32}
               value={fields.academicYear}
-              onChange={(event) =>
-                setFields((previous) => ({ ...previous, academicYear: event.target.value }))
-              }
+              style={fieldErrors.academicYear ? { borderColor: '#dc2626' } : undefined}
+              onChange={(event) => {
+                setFields((previous) => ({ ...previous, academicYear: event.target.value }));
+                clearFieldError('academicYear');
+              }}
               placeholder="VD: 2026-2030"
             />
+            {fieldErrors.academicYear && (
+              <span
+                role="alert"
+                style={{ color: '#dc2626', fontSize: 12, fontWeight: 500, marginTop: 2 }}
+              >
+                {fieldErrors.academicYear}
+              </span>
+            )}
           </label>
 
           {!student && (
